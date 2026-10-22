@@ -1,0 +1,9 @@
+{
+  "name": "fun-with-art-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix funwithart-main run dev",
+    "build": "npm --prefix funwithart-main run build",
+    "preview": "npm --prefix funwithart-main run preview"
+  }
+}
