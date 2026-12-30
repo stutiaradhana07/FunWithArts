@@ -26,3 +26,21 @@ jobs:
           jq -e '.status == "ok"' health
           fetch https://funwitharts-production.up.railway.app/api/products/categories/ categories
           jq -e 'type == "array" or type == "object"' categories
+  maintenance:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Retry due emails and check store exceptions
+        env:
+          STORE_JOB_KEY: ${{ secrets.STORE_JOB_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$STORE_JOB_KEY"
+          curl --silent --show-error --fail --max-time 120 -X POST \
+            -H "Authorization: Bearer $STORE_JOB_KEY" \
+            https://funwitharts-production.up.railway.app/api/store-checks/ -o result
+          jq -e '.status == "ok"' result
+          if jq -e '.deferred' result; then
+            echo "::warning::Guest carts or workshop bookings await manual review"
+          fi

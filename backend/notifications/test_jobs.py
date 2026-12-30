@@ -27,3 +27,21 @@ class StoreJobsTests(SimpleTestCase):
         get.return_value.status_code = 502
         with self.assertRaises(CommandError):
             call_command('store_maintenance')
+
+    @patch.dict('os.environ', STORE_JOB_KEY='x' * 48)
+    @patch('notifications.scheduler.call_command')
+    def test_scheduler_auth_and_audit(self, run):
+        path = '/api/store-checks/'
+        self.assertEqual(self.client.get(path).status_code, 405)
+        self.assertEqual(self.client.post(path).status_code, 404)
+        run.assert_not_called()
+        auth = {'HTTP_AUTHORIZATION': 'Bearer ' + 'x' * 48}
+        self.assertEqual(self.client.post(path, **auth).status_code, 200)
+        self.assertTrue(run.call_args_list[1].kwargs['dry_run'])
+
+        def report(name, stdout, **kwargs):
+            if name == 'check_store_health':
+                stdout.write('overdue_carts=1\nfailed_mail_24h=0\nlate_retries=0\nstuck_mail=0\nnegative_stock=0\n')
+                raise CommandError()
+        run.side_effect = report
+        self.assertTrue(self.client.post(path, **auth).json()['deferred'])

@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from blogs.views import newsletter_subscribe
 from orders.views import delivery_check
 from products.views import product_search
+from notifications.scheduler import scheduled_checks
 
 
 from django.http import HttpResponse
@@ -141,6 +142,7 @@ urlpatterns = [
 
     # ── API routes (v1) ────────────────────────────────────────────────────
     path('api/health/', health_check),
+    path('api/store-checks/', scheduled_checks),
     path('api/products/', include('products.urls')),
     path('api/search/', product_search),
     path('api/workshops/', include('workshops.urls')),
