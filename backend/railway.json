@@ -3,7 +3,7 @@
     "builder": "NIXPACKS"
   },
   "deploy": {
-    "preDeployCommand": "python manage.py migrate --noinput",
+    "preDeployCommand": "python manage.py wait_for_store_db && python manage.py migrate --noinput",
     "restartPolicyType": "ON_FAILURE"
   }
 }

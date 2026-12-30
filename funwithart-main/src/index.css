@@ -1938,3 +1938,11 @@ body.drawer-open {
   box-shadow: 0 0 0 3px white !important;
 }
 #root nav .logo-fusion .hindi-char { color: #905239 !important; }
+#root .footer-bottom p { color: #bcbcbc !important; }
+#root .news-btn, #root .info-block h4, #root .class-meta > span:first-child,
+#root .meta-row .info .price, #root header > p, #root .signature,
+#root .contact-details strong, #root a[href$="/exchange"] {
+  color: #84482f !important;
+}
+#root .product-badge.badge-hot { background-color: #84482f !important; }
+#root .whatsapp-btn { background-color: #096b3b !important; }
