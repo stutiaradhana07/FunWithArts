@@ -88,6 +88,7 @@ class Cart(models.Model):
         return None
 
     @classmethod
+    @transaction.atomic
     def merge_guest_into_user(cls, user, session_id):
         """
         Merge items from the guest cart (session_id) into the user's cart.
@@ -99,13 +100,36 @@ class Cart(models.Model):
             return cls.get_or_create_for_request(user, None)
 
         try:
-            guest_cart = cls.objects.get(session_id=session_id, user__isnull=True)
+            guest_cart = cls.objects.select_for_update().get(session_id=session_id, user__isnull=True)
         except cls.DoesNotExist:
             return cls.get_or_create_for_request(user, None)
 
         user_cart, _ = cls.objects.get_or_create(user=user, defaults={'session_id': None})
 
         with transaction.atomic():
+            user_cart = cls.objects.select_for_update().get(pk=user_cart.pk)
+            user_cart.adjustments = []
+            lines = list(user_cart.items.all()) + list(guest_cart.items.all())
+            products = Product.objects.select_for_update().filter(
+                pk__in={line.product_id for line in lines}).order_by('pk')
+            available = {p.pk: p.stock if p.is_available else 0 for p in products}
+            options = {p.pk: p.has_set_option for p in products}
+            for line in lines:
+                key = line.product_id
+                valid = line.purchase_option != 'set' or options[key]
+                keep = min(line.quantity, max(0, available[key])) if valid else 0
+                available[key] -= keep
+                if keep != line.quantity:
+                    user_cart.adjustments.append({
+                        'product': line.product.name, 'option': line.purchase_option,
+                        'removed': line.quantity - keep,
+                    })
+                    if keep:
+                        line.quantity = keep
+                        line.save(update_fields=['quantity'])
+                    else:
+                        line.delete()
+
             for guest_item in guest_cart.items.select_related('product').all():
                 if guest_item.product is None or not guest_item.product.is_available:
                     guest_item.delete()

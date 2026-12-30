@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.db import transaction
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.models import User
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -135,7 +136,7 @@ def password_reset(request):
             'user': user,
             'reset_url': reset_url,
             'studio_name': 'Fun with Art',
-            'support_email': settings.DEFAULT_FROM_EMAIL,
+            'support_email': settings.SUPPORT_EMAIL,
         }
 
         subject = 'Reset your Fun with Art password'
@@ -154,6 +155,7 @@ def password_reset(request):
 
 
 @api_view(['POST'])
+@transaction.atomic
 def password_reset_confirm(request):
     serializer = PasswordResetConfirmSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)

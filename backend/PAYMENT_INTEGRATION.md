@@ -2,7 +2,9 @@
 
 ## Overview
 
-This document explains the complete Razorpay payment gateway integration for Udaan Studio pottery ecommerce website.
+This document describes the current Razorpay endpoints and behavior implemented
+in the `payments` app. Workshop and home-tuition bookings use separate routes
+documented below.
 
 ## Setup Instructions
 
@@ -36,10 +38,9 @@ To get these credentials:
 
 ### 3. Database Migration
 
-Run migrations to create payment tables:
+Apply the checked-in payment migrations:
 
 ```bash
-python manage.py makemigrations payments
 python manage.py migrate
 ```
 
@@ -48,13 +49,21 @@ python manage.py migrate
 ### 1. Create Payment Order
 
 **Endpoint:** `POST /api/payments/create-order/`
-**Authentication:** Required
+**Authentication:** Not required. For an order linked to a user, the caller
+must be authenticated as that user. For a guest order, include the matching
+`contact_email` in the request body.
 **Request Body:**
 ```json
 {
-    "order_id": 123
+    "order_id": 123,
+    "contact_email": "customer@example.com"
 }
 ```
+
+`contact_email` is required only for guest orders. The endpoint returns `403`
+when the caller does not own the order or cannot verify the guest email. The
+current payment serializer also rejects orders that already have a payment
+record; do not assume a new payment can be initiated after any previous attempt.
 
 **Response:**
 ```json
@@ -64,7 +73,7 @@ python manage.py migrate
     "currency": "INR",
     "receipt": "order_123",
     "key_id": "rzp_test_1234567890",
-    "name": "Udaan Studio",
+    "name": "Fun with Art",
     "description": "Payment for Order #123",
     "prefill": {
         "email": "customer@example.com",
@@ -76,7 +85,8 @@ python manage.py migrate
 ### 2. Verify Payment
 
 **Endpoint:** `POST /api/payments/verify/`
-**Authentication:** Required
+**Authentication:** Not required. The endpoint looks up the payment record by
+`razorpay_order_id` and verifies the Razorpay signature.
 **Request Body:**
 ```json
 {
@@ -150,6 +160,11 @@ Handles Razorpay webhook events:
 - `payment.failed` - Payment failed
 - `refund.processed` - Refund processed
 
+Payment detail and refund endpoints require a token. Payment detail checks
+ownership for user-linked orders. The current refund view requires a signed-in
+user but does not restrict refunds to staff; confirm intended permissions
+before exposing refunds in a customer-facing UI.
+
 ## Payment Flow
 
 ### 1. Order Creation
@@ -159,7 +174,8 @@ Handles Razorpay webhook events:
    - `CONFIRMED` for COD orders
 
 ### 2. Payment Initiation (for online payments)
-1. Frontend calls `POST /api/payments/create-order/` with order_id
+1. Frontend calls `POST /api/payments/create-order/` with `order_id`; guest
+   orders must also include the order's `contact_email`.
 2. Backend creates Razorpay order and returns order details
 3. Frontend initializes Razorpay checkout with returned details
 
@@ -172,7 +188,8 @@ Handles Razorpay webhook events:
 ### 4. Webhook Processing (Backup)
 1. Razorpay sends webhook to `POST /api/payments/webhook/`
 2. Backend verifies webhook signature
-3. Updates payment and order status accordingly
+3. `payment.captured` marks the payment captured and confirms the order;
+   `payment.failed` marks the payment failed and cancels the order.
 
 ## Payment Methods Supported
 
@@ -202,16 +219,15 @@ Order Created → [CONFIRMED] → [SHIPPED] → [DELIVERED]
 ## Payment Status Flow
 
 ```
-Payment Created → [CREATED]
-    ↓
-Payment Initiated → [PENDING]
-    ↓
-Payment Success → [CAPTURED]
-    ↓
-Refund Initiated → [REFUNDED]
+Payment record created → [CREATED]
+    ├─ payment.captured → [CAPTURED]
+    └─ payment.failed   → [FAILED]
 
-Payment Failed → [FAILED]
+Refund record created → [PENDING] → [PROCESSED] or [FAILED]
 ```
+
+Refund processing updates the refund record; the current webhook handler does
+not change the parent payment's status to `REFUNDED`.
 
 ## Frontend Integration
 
@@ -229,11 +245,11 @@ Include Razorpay checkout script in your frontend:
 // 1. Create payment order
 const response = await fetch('/api/payments/create-order/', {
     method: 'POST',
-    headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Token your_auth_token'
-    },
-    body: JSON.stringify({ order_id: 123 })
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+        order_id: 123,
+        contact_email: 'customer@example.com' // Required for guest orders
+    })
 });
 
 const { razorpay_order_id, key_id, amount, currency, name, description, prefill } = await response.json();
@@ -251,10 +267,7 @@ const options = {
         // 3. Verify payment
         const verifyResponse = await fetch('/api/payments/verify/', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Token your_auth_token'
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
@@ -284,9 +297,16 @@ rzp.open();
 
 1. **Signature Verification**: All payment verifications use Razorpay's signature verification
 2. **Webhook Security**: Webhooks are verified using HMAC-SHA256 signatures
-3. **Amount Validation**: Order amounts are validated against Razorpay response
-4. **User Authorization**: Users can only access their own payments
-5. **CSRF Protection**: Webhook endpoint is exempt from CSRF but uses signature verification
+3. **Authorization**: Payment creation checks ownership for user-linked orders
+   and checks the contact email for guest orders. Payment verification is
+   signature-based and does not require token authentication. Review endpoint
+   permissions before adding customer-facing payment/refund actions.
+4. **CSRF Protection**: Webhook endpoint is exempt from CSRF but uses signature
+   verification.
+
+The current verification view does not compare the fetched Razorpay amount
+against the local order amount. Do not treat amount reconciliation as an
+implemented check.
 
 ## Testing
 
@@ -337,7 +357,8 @@ Payment and refund records are available in Django admin:
 
 ## Production Deployment
 
-1. **Live Credentials**: Replace test credentials with live keys
+1. **Live Credentials**: Configure the intended live keys through the
+   deployment environment; never commit credentials
 2. **Webhook URL**: Update webhook URL to production endpoint
 3. **SSL Certificate**: Ensure HTTPS is enabled for webhooks
 4. **Environment Variables**: Securely store production credentials
@@ -360,6 +381,25 @@ Enable debug logging for payment issues:
 import logging
 logger = logging.getLogger(__name__)
 ```
+
+## Workshop and Home Tuition Payments
+
+Workshop and home-tuition payments use the `workshops` app rather than the
+order-payment endpoints:
+
+- `POST /api/workshops/initiate-payment/` — requires authentication; accepts
+  `booking_type`, and either `workshop_id` plus `seats` or `sessions` and
+  customer contact details for home tuition.
+- `POST /api/workshops/payment/verify/` — requires authentication and accepts
+  the Razorpay order, payment, and signature fields.
+- `POST /api/workshops/payment/webhook/` — signature-verified webhook.
+- `GET /api/workshops/bookings/` — authenticated user's bookings.
+
+Workshop seat capacity is reserved when payment is initiated and restored when
+a failed-payment webhook is handled or an expired pending booking is released.
+`PENDING_BOOKING_EXPIRY_MINUTES` is 30; the `release_expired_bookings`
+management command must be scheduled separately for periodic cleanup. See
+[API_CONTRACT.md](./API_CONTRACT.md) for request and response details.
 
 ## Support
 

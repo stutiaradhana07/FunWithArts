@@ -188,15 +188,7 @@ def payment_detail(request, payment_id):
     GET /api/payments/{payment_id}/
     """
     try:
-        payment = Payment.objects.get(id=payment_id)
-        
-        # Verify user owns this payment
-        if payment.order.user and payment.order.user != request.user:
-            return Response(
-                {'error': 'You can only view your own payments'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-        
+        payment = Payment.objects.get(id=payment_id, order__user=request.user)
         serializer = PaymentSerializer(payment)
         return Response(serializer.data)
         

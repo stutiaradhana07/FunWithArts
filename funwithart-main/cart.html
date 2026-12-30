@@ -289,7 +289,7 @@
         const lenis = new Lenis({ duration: 1.2, smooth: true });
         function raf(time) { lenis.raf(time); requestAnimationFrame(raf); } requestAnimationFrame(raf);
 
-        const freeShippingThreshold = 2000;
+        var cartShippingFee = null;
         let cartItems = [];       // legacy-shaped items from API
         let productImageMap = {}; // product_id → image_url
 
@@ -417,11 +417,11 @@
                         '</div>';
                 });
 
-                var shippingFee = 99;
+                var shippingFee = selectedCount ? cartShippingFee : 0;
                 var total = subtotal + shippingFee;
                 document.getElementById('subtotal-val').innerText = '₹' + subtotal.toLocaleString('en-IN');
-                document.getElementById('shipping-val').innerText = '₹' + shippingFee.toLocaleString('en-IN');
-                document.getElementById('total-val').innerText = '₹' + total.toLocaleString('en-IN');
+                document.getElementById('shipping-val').innerText = shippingFee === null ? 'Check at checkout' : '₹' + shippingFee.toLocaleString('en-IN');
+                document.getElementById('total-val').innerText = shippingFee === null ? 'Pending shipping' : '₹' + total.toLocaleString('en-IN');
 
                 var progressFill = document.getElementById('progress-fill');
                 var progressText = document.getElementById('progress-text');
@@ -431,7 +431,8 @@
                     if (barBg) barBg.style.display = 'none';
                 }
                 if (progressText) {
-                    progressText.innerHTML = '✨ <strong>Flat Pan-India shipping of ₹99</strong> applies to all orders.';
+                    progressText.textContent = cartShippingFee === null ? 'Shipping quote unavailable. Check at checkout.' :
+                        'Flat shipping of INR ' + cartShippingFee.toLocaleString('en-IN') + ' for supported pincodes.';
                 }
 
                 var checkoutBtn = document.querySelector('.checkout-btn');
@@ -567,6 +568,7 @@
         };
 
         (async function init() {
+            cartShippingFee = await window.UdaanAPI.shippingFee().catch(() => null);
             await buildProductImageMap();
             try {
                 cartItems = await window.UdaanAPI.getCartItemsLegacy();

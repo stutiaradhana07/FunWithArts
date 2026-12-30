@@ -1281,8 +1281,15 @@ nav#main-nav.hide { transform: translateY(-100%); }
   letter-spacing: 0.5px;
 }
 
+.blog-footer__links a[href^="mailto:"] {
+  text-transform: none;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
 .blog-footer__links {
   display: flex;
+  flex-wrap: wrap;
   gap: 2rem;
   align-items: center;
 }

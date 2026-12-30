@@ -6,7 +6,7 @@ Run periodically (e.g., every 5 minutes via cron or APScheduler):
 Or add to Celery beat schedule for periodic execution.
 """
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from notifications.emails import process_email_retry_queue
 import logging
 
@@ -35,7 +35,4 @@ class Command(BaseCommand):
             process_email_retry_queue()
             self.stdout.write(self.style.SUCCESS('Email retry queue processed successfully'))
         except Exception as e:
-            logger.exception('Error processing email retry queue')
-            self.stdout.write(
-                self.style.ERROR(f'Error processing email retry queue: {str(e)}')
-            )
+            raise CommandError("Email retry processing failed") from e

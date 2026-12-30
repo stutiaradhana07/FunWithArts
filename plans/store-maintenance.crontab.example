@@ -1,0 +1,8 @@
+# Example only. Replace /srv/fwa and use the deployed Django environment.
+# Install on one worker after validating database, sender and retention in staging.
+# Do not put secrets in this file. Route non-zero exits and missed runs to operations.
+*/5 * * * * cd /srv/fwa/backend && /srv/fwa/.venv/bin/python manage.py process_email_retries
+*/10 * * * * cd /srv/fwa/backend && /srv/fwa/.venv/bin/python manage.py check_store_health
+# Start read-only. Remove --dry-run only after confirming retention and counts.
+15 3 * * * cd /srv/fwa/backend && /srv/fwa/.venv/bin/python manage.py cleanup_guest_carts --dry-run
+# Workshop release stays disabled pending late-payment reconciliation and capacity review.

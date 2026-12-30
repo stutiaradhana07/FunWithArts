@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from cart.models import Cart
@@ -14,7 +14,7 @@ class Command(BaseCommand):
             '--older-than-days',
             type=int,
             default=30,
-            help='Delete guest carts whose expires_at is older than this many days (default: 30).',
+            help='Retention for legacy carts without an expiry date (default 30 days).',
         )
         parser.add_argument(
             '--dry-run',
@@ -25,13 +25,16 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         days = options['older_than_days']
         dry_run = options['dry_run']
-        cutoff = timezone.now() - timedelta(days=days)
+        if days < 1:
+            raise CommandError('Legacy cart retention must be at least one day.')
+        now = timezone.now()
+        cutoff = now - timedelta(days=days)
 
         # Guest carts: expired AND no expires_at but older than cutoff by updated_at
         expired_qs = Cart.objects.filter(
             user__isnull=True,
             expires_at__isnull=False,
-            expires_at__lt=cutoff,
+            expires_at__lte=now,
         )
         # Also catch legacy guest carts without an expires_at (created before this field was added)
         legacy_qs = Cart.objects.filter(

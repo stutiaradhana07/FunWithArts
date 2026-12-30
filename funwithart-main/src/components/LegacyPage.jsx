@@ -160,6 +160,24 @@ export default function LegacyPage({ source, title }) {
   const navigate = useNavigate();
   const clickHandlerRef = useRef(null);
 
+  useEffect(() => {
+    if (!['account.html', 'addresses.html', 'checkout.html', 'success.html', 'orders.html',
+          'order-history.html', 'settings.html', 'exchange.html', 'workshop-confirmation.html'].includes(source)) return;
+    const owner = window.UdaanAPI?.getAuth()?.token;
+    function verifyAccount() {
+      if (owner !== window.UdaanAPI?.getAuth()?.token) {
+        ref.current?.replaceChildren();
+        window.location.reload();
+      }
+    }
+    window.addEventListener('storage', verifyAccount);
+    window.addEventListener('pageshow', verifyAccount);
+    return () => {
+      window.removeEventListener('storage', verifyAccount);
+      window.removeEventListener('pageshow', verifyAccount);
+    };
+  }, [source]);
+
   // ── Enhanced click interceptor (capture phase) ──
   useEffect(() => {
     const container = ref.current;

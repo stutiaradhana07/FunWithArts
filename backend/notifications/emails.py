@@ -31,33 +31,27 @@ def _send_mail_thread(subject, body_plain, body_html, recipient_list, user=None,
             to=recipient_list,
         )
         message.attach_alternative(body_html, 'text/html')
-        message.send(fail_silently=False)
+        if message.send(fail_silently=False) != 1:
+            raise RuntimeError("Email backend did not accept the message")
         
-        # Mark as sent in tracking
-        if tracking_id:
-            tracking = EmailDeliveryTracking.objects.get(id=tracking_id)
-            tracking.mark_as_sent()
-        
-        logger.info(
-            'Email sent — subject="%s" to=%s', subject, recipient_list,
-        )
     except Exception as e:
-        logger.exception(
-            'Email failed — subject="%s" to=%s', subject, recipient_list,
-        )
-        
+        logger.warning("Email failed tracking_id=%s error=%s", tracking_id, type(e).__name__)
+
         # Mark as failed and queue for retry
         if tracking_id:
             try:
                 tracking = EmailDeliveryTracking.objects.get(id=tracking_id)
-                tracking.mark_as_failed(str(e))
+                tracking.mark_as_failed(type(e).__name__)
                 
                 # Queue for retry if not exhausted
                 if tracking.should_retry():
                     retry_after = min(2 ** tracking.attempt_count * 60, 3600)  # Exponential backoff
-                    EmailRetryQueue.objects.create(
+                    EmailRetryQueue.objects.update_or_create(
                         tracking=tracking,
-                        scheduled_at=timezone.now() + timedelta(seconds=retry_after),
+                        defaults={
+                            "scheduled_at": timezone.now() + timedelta(seconds=retry_after),
+                            "is_processed": False,
+                        },
                     )
                     logger.info(
                         'Email retry queued — tracking_id=%s, attempt=%d, retry_after=%ds',
@@ -67,6 +61,12 @@ def _send_mail_thread(subject, body_plain, body_html, recipient_list, user=None,
                     )
             except EmailDeliveryTracking.DoesNotExist:
                 logger.warning('EmailDeliveryTracking record not found: %s', tracking_id)
+    else:
+        # A tracking failure after SMTP acceptance is not a delivery failure.
+        if tracking_id:
+            tracking = EmailDeliveryTracking.objects.get(id=tracking_id)
+            tracking.mark_as_sent()
+        logger.info("Email accepted tracking_id=%s", tracking_id)
 
 
 def send_email_async(subject, body_plain, body_html, recipient_list, user=None):
@@ -138,49 +138,18 @@ def process_email_retry_queue():
         is_processed=False,
     ).select_related('tracking')
     
-    # Detect test mode
-    is_test = (
-        'test' in sys.argv
-        or settings.EMAIL_BACKEND == 'django.core.mail.backends.locmem.EmailBackend'
-    )
-    
-    for retry in pending_retries:
-        tracking = retry.tracking
-        if tracking.should_retry():
-            logger.info('Processing retry for tracking_id=%s (attempt %d)', tracking.id, tracking.attempt_count + 1)
-            
-            if is_test:
+    # A management command must finish sending before the process exits.
+    from django.db import transaction
+    for retry_id in pending_retries.values_list("pk", flat=True):
+        with transaction.atomic():
+            retry = EmailRetryQueue.objects.select_for_update().get(pk=retry_id)
+            if retry.is_processed or retry.scheduled_at > now:
+                continue
+            retry.is_processed = True
+            retry.save(update_fields=["is_processed"])
+            tracking = retry.tracking
+            if tracking.should_retry():
                 _send_mail_thread(
-                    tracking.subject,
-                    tracking.body_plain,
-                    tracking.body_html,
-                    [tracking.recipient_email],
-                    tracking.user,
-                    tracking.id,
+                    tracking.subject, tracking.body_plain, tracking.body_html,
+                    [tracking.recipient_email], tracking_id=tracking.pk,
                 )
-            else:
-                thread = threading.Thread(
-                    target=_send_mail_thread,
-                    args=(
-                        tracking.subject,
-                        tracking.body_plain,
-                        tracking.body_html,
-                        [tracking.recipient_email],
-                        tracking.user,
-                        tracking.id,
-                    ),
-                    daemon=True,
-                )
-                thread.start()
-            
-            retry.is_processed = True
-            retry.save()
-        else:
-            # No more retries needed
-            retry.is_processed = True
-            retry.save()
-            logger.warning(
-                'Email retry exhausted — tracking_id=%s, final_status=%s',
-                tracking.id,
-                tracking.status,
-            )

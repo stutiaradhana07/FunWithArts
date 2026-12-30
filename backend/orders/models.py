@@ -57,25 +57,27 @@ class Order(models.Model):
     def __str__(self):
         return f'Order #{self.id} - {self.contact_email}'
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
-        """Override to restore product stock when order is cancelled."""
-        restoring = False
-        if self.pk is not None:
-            try:
-                old = Order.objects.get(pk=self.pk)
-                if old.status != self.OrderStatus.CANCELLED and self.status == self.OrderStatus.CANCELLED:
-                    restoring = True
-            except Order.DoesNotExist:
-                pass
-
+        """Record cancellation and its inventory adjustment in one transaction."""
+        fields = kwargs.get('update_fields')
+        cancelling = self.status == self.OrderStatus.CANCELLED and (fields is None or 'status' in fields)
+        previous = None
+        if self.pk and cancelling:
+            previous = Order.objects.select_for_update().filter(pk=self.pk).values_list('status', flat=True).first()
         super().save(*args, **kwargs)
+        if cancelling and previous and previous != self.OrderStatus.CANCELLED:
+            _, created = StockRestoration.objects.get_or_create(order=self)
+            if created:
+                lines = self.items.exclude(product_id=None).values('product_id').annotate(
+                    units=models.Sum('quantity')).order_by('product_id')
+                for line in lines:
+                    Product.objects.filter(pk=line['product_id']).update(stock=models.F('stock') + line['units'])
 
-        if restoring:
-            with transaction.atomic():
-                for item in self.items.all():
-                    if item.product is not None:
-                        item.product.stock += item.quantity
-                        item.product.save(update_fields=['stock'])
+
+class StockRestoration(models.Model):
+    order = models.OneToOneField(Order, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class ShippingZone(models.Model):

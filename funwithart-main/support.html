@@ -255,7 +255,7 @@
 
             <details>
                 <summary>Do you offer wholesale or corporate gifting?</summary>
-                <div class="faq-content">Absolutely! We love fulfilling bulk orders for corporate gifting, cafes, or boutique stores. Use the contact form to reach out for our wholesale catalog and pricing.</div>
+                <div class="faq-content">Absolutely! We love fulfilling bulk orders for corporate gifting, cafes, or boutique stores. Email us for our wholesale catalog and pricing.</div>
             </details>
 
             <details>
@@ -280,7 +280,7 @@
                 <div class="contact-details">
                     <p><strong>Visit</strong> <span>B-700 First Floor, near Batra Hospital,<br>New Delhi 110080</span></p>
                     <p><strong>Call</strong> <span>+91 72178 06095</span></p>
-                    <p><strong>Email</strong> <span>funwithart3@gmail.com</span></p>
+                    <p><strong>Email</strong> <span><a href="mailto:notifications@funwithartstudio.com" style="color: inherit; overflow-wrap: anywhere; text-transform: none; text-underline-offset: 3px;">notifications@funwithartstudio.com</a></span></p>
                 </div>
 
                 <div class="studio-promise">
@@ -295,26 +295,27 @@
                 
                 <div class="divider">Or drop a message below</div>
 
-                <form class="contact-form" onsubmit="event.preventDefault(); showToast('✨ Message sent! We will get back to you within 24 hours.'); this.reset();">
+                <form class="contact-form">
                     <div class="form-row">
                         <div class="input-group">
                             <label>Your Name</label>
-                            <input type="text" required placeholder="Name">
+                            <input type="text" required placeholder="Name" id="query_name">
                         </div>
                         <div class="input-group">
                             <label>Email Address</label>
-                            <input type="email" required placeholder="hello@example.com">
+                            <input type="email" required placeholder="hello@example.com" id="query_email">
                         </div>
                     </div>
                     <div class="input-group full-width">
                         <label>Order Number (Optional)</label>
-                        <input type="text" placeholder="#FWA-12345">
+                        <input type="text" placeholder="#FWA-12345" id="query_order">
                     </div>
                     <div class="input-group full-width">
                         <label>How can we help?</label>
-                        <textarea rows="4" required placeholder="Tell us what's on your mind..."></textarea>
+                        <textarea rows="4" id="query_message" required placeholder="Tell us what's on your mind..."></textarea>
                     </div>
-                    <button type="submit" class="submit-btn">Send Message</button>
+                    <button type="submit" class="submit-btn">Open email app &rarr;</button>
+                    <p style="margin-top: 16px; line-height: 1.5;">Press Send in your email app. If it does not open, copy your message and email the address above.</p>
                 </form>
             </div>
         </section>
@@ -341,6 +342,7 @@
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">FAQ</a></li>
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">Shipping & Returns</a></li>
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">Contact Us</a></li>
+                    <li style="margin-bottom: 15px;"><a href="mailto:notifications@funwithartstudio.com" style="color: #ccc; overflow-wrap: anywhere; text-transform: none; text-underline-offset: 3px;">notifications@funwithartstudio.com</a></li>
                 </ul>
             </div>
             <div class="footer-col">
@@ -418,22 +420,12 @@
             }
         }
 
-        // --- FORM SUBMISSION ---
-        document.querySelector('.contact-form').addEventListener('submit', function(e) {
-            e.preventDefault();
-            const btn = e.target.querySelector('.submit-btn');
-            const originalText = btn.innerText;
-
-            btn.innerText = "SENDING...";
-            btn.disabled = true;
-
-            // Simulate the artisanal "sending" delay
-            setTimeout(() => {
-                showToast('✨ Message received! We’ll get back to you within 24 hours.');
-                e.target.reset();
-                btn.innerText = originalText;
-                btn.disabled = false;
-            }, 1200);
+        document.querySelector('.contact-form').addEventListener('submit', function (event) {
+            event.preventDefault();
+            const field = id => this.elements.namedItem('query_' + id).value.trim();
+            const body = [field('message'), field('order') ? 'Order: ' + field('order') : '', field('name'), field('email')].join('\r\n');
+            const recipient = document.querySelector('.contact-details a[href^="mailto:"]').href;
+            window.location.href = recipient + '?subject=Fun%20With%20Art%20enquiry&body=' + encodeURIComponent(body);
         });
 
         // Start the page logic

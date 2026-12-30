@@ -554,6 +554,7 @@
                     <li><a href="/support">FAQ</a></li>
                     <li><a href="/support">Shipping & Returns</a></li>
                     <li><a href="/contact">Contact Us</a></li>
+                    <li><a href="mailto:notifications@funwithartstudio.com" style="color: #ccc; overflow-wrap: anywhere; text-transform: none; text-underline-offset: 3px;">notifications@funwithartstudio.com</a></li>
                 </ul>
             </div>
             <div class="footer-col">
@@ -579,17 +580,40 @@
                 return;
             }
 
+            var owner = window.UdaanAPI.getAuth()?.token;
             try {
                 // Fetch user orders and product map in parallel to resolve thumbnails
                 var data = await Promise.all([
-                    window.UdaanAPI.fetchOrders().catch(function () { return []; }),
+                    window.UdaanAPI.fetchOrderPage(1),
                     window.UdaanAPI.buildProductMap().catch(function () { return new Map(); })
                 ]);
 
-                var orders = data[0];
+                var orders = new Map();
                 var productMap = data[1];
-
-                renderOrderHistory(orders, productMap);
+                var page = 1;
+                function display(result) {
+                    result.results.forEach(order => orders.set(order.id, order));
+                    renderOrderHistory(Array.from(orders.values()), productMap);
+                    if (!result.next) return;
+                    var more = document.createElement('button');
+                    more.className = 'btn';
+                    more.textContent = 'Load more orders';
+                    more.onclick = async function () {
+                        more.disabled = true;
+                        more.textContent = 'Loading…';
+                        try {
+                            var next = await window.UdaanAPI.fetchOrderPage(page + 1);
+                            if (owner !== window.UdaanAPI.getAuth()?.token) return location.reload();
+                            page++;
+                            display(next);
+                        } catch {
+                            more.disabled = false;
+                            more.textContent = 'Could not load more orders. Retry';
+                        }
+                    };
+                    root.append(more);
+                }
+                if (owner === window.UdaanAPI.getAuth()?.token) display(data[0]);
             } catch (error) {
                 root.innerHTML = renderErrorState(error.message || 'Could not load your purchase records.');
             }
@@ -608,7 +632,7 @@
                 return '<div class="empty-state">' +
                     '<div class="empty-icon">⚠️</div>' +
                     '<h2>Something went wrong</h2>' +
-                    '<p>' + msg + '</p>' +
+                    '<p>' + escapeHtml(msg) + '</p>' +
                     '<a href="/order-history" class="btn" style="margin-top: 10px;">Retry</a>' +
                     '</div>';
             }

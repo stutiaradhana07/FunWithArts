@@ -1,0 +1,55 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block extrahead %}
+{{ block.super }}
+<script defer src="{% static 'admin/js/studio_admin.js' %}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="studio-dashboard">
+  <section class="studio-welcome">
+    <div class="studio-welcome-copy">
+      <p class="studio-eyebrow">FUN WITH ART · TEAM WORKSPACE</p>
+      <h1>Welcome back, {{ user.get_short_name|default:user.username }}</h1>
+      <p>Keep the shop, studio, and customer experience moving from one place.</p>
+    </div>
+    <nav class="studio-quick-actions" aria-label="{% trans 'Quick actions' %}">
+      {% if perms.products.add_product %}
+      <a class="studio-action studio-action-primary" href="{% url 'admin:products_product_add' %}">Add a product</a>
+      {% endif %}
+      {% if perms.orders.view_order %}
+      <a class="studio-action" href="{% url 'admin:orders_order_changelist' %}">View orders</a>
+      {% endif %}
+      {% if perms.orders.view_exchangerequest %}
+      <a class="studio-action" href="{% url 'admin:orders_exchangerequest_changelist' %}">Review exchanges</a>
+      {% endif %}
+      {% if perms.workshops.view_booking %}
+      <a class="studio-action" href="{% url 'admin:workshops_booking_changelist' %}">Manage bookings</a>
+      {% endif %}
+      {% if perms.blogs.add_post %}
+      <a class="studio-action" href="{% url 'admin:blogs_post_add' %}">Write a post</a>
+      {% endif %}
+    </nav>
+  </section>
+
+  {% if app_list %}
+  <section class="studio-workspace">
+    <div class="studio-section-heading">
+      <div><p class="studio-eyebrow">YOUR STUDIO</p><h2>Your workspaces</h2></div>
+      <p>Open a section to manage its records, or use Add for a new entry.</p>
+    </div>
+    <div class="studio-app-grid">
+      {% for app in app_list %}
+      {% include "admin/includes/app_card.html" with app=app only %}
+      {% endfor %}
+    </div>
+  </section>
+  {% else %}
+    <section class="studio-empty-state">
+      <h2>No workspaces available</h2>
+      <p>Your account does not currently have access to any admin sections. Ask an owner to review your staff permissions.</p>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

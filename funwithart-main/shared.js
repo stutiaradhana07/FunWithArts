@@ -1,5 +1,7 @@
 // ── GOOGLE ANALYTICS INTEGRATION ──────────────────────────────────────────
 (function() {
+    if (window.gtag || !['www.funwithartstudio.com', 'funwithartstudio.com'].includes(location.hostname)) return;
+    if (/^\/(reset-password|forgot-password|orders)(?:\.html|\/|$)/.test(location.pathname)) return;
     var MEASUREMENT_ID = 'G-VTEFQG4PX3';
 
     // 1. Dynamically load the Google Analytics script
@@ -16,7 +18,10 @@
 
     // 3. Configure Google Analytics
     window.gtag('js', new Date());
-    window.gtag('config', MEASUREMENT_ID);
+    window.gtag('config', MEASUREMENT_ID, {
+        page_location: location.origin + location.pathname,
+        page_referrer: document.referrer ? new URL(document.referrer).origin : ''
+    });
 })();
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -46,6 +51,11 @@
   }
 
   function setAuth(auth) {
+    if (getAuth()?.token !== auth?.token) {
+      localStorage.removeItem('udaan_last_order_confirmation');
+      localStorage.removeItem('unselectedCartItemIds');
+      sessionStorage.removeItem('studio_booking_contact');
+    }
     if (auth) {
       localStorage.setItem(STORAGE_KEYS.auth, JSON.stringify(auth));
     } else {
@@ -377,7 +387,11 @@
     const sessionId = localStorage.getItem('udaan_guest_session_id');
     if (sessionId) {
       try {
-        await mergeGuestCart(sessionId);
+        const merged = await mergeGuestCart(sessionId);
+        if (merged.adjustments?.length) {
+          const changes = merged.adjustments.map(row => row.product + ' (' + row.option + '): ' + row.removed + ' removed');
+          window.alert('Stock changed. Please review your cart.\n' + changes.join('\n'));
+        }
         localStorage.removeItem('udaan_guest_session_id');
       } catch (err) {
         console.warn('Could not merge guest cart:', err);
@@ -506,18 +520,49 @@
     return { ...(user || {}), ...(profile || {}) };
   }
 
+  async function fetchOrderPage(page = 1) {
+    const data = await request('/orders/?page=' + page);
+    if (Array.isArray(data)) return { results: data, next: null };
+    if (!Array.isArray(data?.results)) throw new Error('Unable to load orders. Please retry.');
+    return data;
+  }
+
   async function fetchOrders() {
-    const data = await request('/orders/');
-    // Paginated endpoint returns { count, next, previous, results }
-    return Array.isArray(data) ? data : (data.results || []);
+    const orders = new Map();
+    const owner = getAuth()?.token;
+    for (let page = 1; ; page++) {
+      const data = await fetchOrderPage(page);
+      if (owner !== getAuth()?.token) throw new Error('Account changed. Reload this page.');
+      const before = orders.size;
+      data.results.forEach(order => orders.set(order.id, order));
+      if (!data.next) return Array.from(orders.values());
+      if (orders.size === before) throw new Error('Could not load more orders. Please retry.');
+    }
+  }
+
+  function fetchAddresses() {
+    return request('/auth/addresses/');
+  }
+
+  function saveAddress(data, id) {
+    return request('/auth/addresses/' + (id ? id + '/' : ''), {
+      method: id ? 'PATCH' : 'POST', body: JSON.stringify(data),
+    });
+  }
+
+  function deleteAddress(id) {
+    return request('/auth/addresses/' + id + '/', { method: 'DELETE' });
   }
 
   async function fetchOrder(orderId) {
     return request(`/orders/${orderId}/`);
   }
 
-  async function guestOrderLookup(orderId, contactEmail) {
-    return request(`/orders/lookup/?order_id=${encodeURIComponent(orderId)}&contact_email=${encodeURIComponent(contactEmail)}`);
+  async function guestOrderLookup(orderId, contactEmail, code) {
+    return request('/orders/lookup/', {
+      method: 'POST',
+      body: JSON.stringify({ order_id: orderId, contact_email: contactEmail, code }),
+    });
   }
 
   async function fetchWorkshops() {
@@ -966,18 +1011,21 @@
 
       return {
         product_id: product.id,
+        purchase_option: line.purchaseOption || 'individual',
+        quoted_price: Number(line.basePrice).toFixed(2),
         quantity: Number(line.qty) || 1,
       };
     });
   }
 
-  async function submitCheckoutOrder(form, cartData) {
+  async function submitCheckoutOrder(form, cartData, quotedShipping) {
     const items = await buildOrderItems(cartData);
     const paymentMethod = form.querySelector('input[name="payment"]:checked')?.value || 'cod';
 
     return submitOrder({
       contact_email: form.querySelector('[name="contact_email"]').value.trim(),
       contact_phone: form.querySelector('[name="contact_phone"]').value.trim(),
+      quoted_shipping: quotedShipping,
       shipping_first_name: form.querySelector('[name="shipping_first_name"]').value.trim(),
       shipping_last_name: form.querySelector('[name="shipping_last_name"]').value.trim(),
       shipping_address_line_1: form.querySelector('[name="shipping_address_line_1"]').value.trim(),
@@ -1633,6 +1681,14 @@ window.addEventListener('load', updateNavLinks);
     fetchBlogPosts,
     fetchBlogPost,
     checkDelivery,
+    async shippingFee() {
+      const quote = await request('/delivery-check/?quote=flat');
+      const fee = Number(quote?.shipping_fee);
+      if (quote?.currency !== 'INR' || quote.shipping_fee == null || !Number.isFinite(fee) || fee < 0) {
+        throw new Error('Shipping quote unavailable');
+      }
+      return fee;
+    },
     subscribeNewsletter,
     submitOrder,
     wireNewsletterForms,
@@ -1651,6 +1707,10 @@ window.addEventListener('load', updateNavLinks);
     fetchCurrentProfile,
     updateCurrentUser,
     fetchOrders,
+    fetchOrderPage,
+    fetchAddresses,
+    saveAddress,
+    deleteAddress,
     fetchOrder,
     guestOrderLookup,
     fetchWorkshops,

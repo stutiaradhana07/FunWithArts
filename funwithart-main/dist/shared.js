@@ -516,8 +516,11 @@
     return request(`/orders/${orderId}/`);
   }
 
-  async function guestOrderLookup(orderId, contactEmail) {
-    return request(`/orders/lookup/?order_id=${encodeURIComponent(orderId)}&contact_email=${encodeURIComponent(contactEmail)}`);
+  async function guestOrderLookup(orderId, contactEmail, code) {
+    return request('/orders/lookup/', {
+      method: 'POST',
+      body: JSON.stringify({ order_id: orderId, contact_email: contactEmail, code }),
+    });
   }
 
   async function fetchWorkshops() {

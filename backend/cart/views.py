@@ -1,4 +1,5 @@
-from django.db.models import Prefetch
+from django.db import transaction
+from django.db.models import Prefetch, Sum
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -53,6 +54,7 @@ def cart_detail(request):
 
 
 @api_view(['POST'])
+@transaction.atomic
 def cart_add_item(request):
     """
     POST /api/cart/add/ — Add an item to the cart.
@@ -69,9 +71,10 @@ def cart_add_item(request):
     product_id = serializer.validated_data['product_id']
     qty = serializer.validated_data['quantity']
     purchase_option = serializer.validated_data.get('purchase_option', 'individual')
-    product = get_object_or_404(Product, id=product_id, is_available=True)
-
-    if product.stock < qty:
+    Cart.objects.select_for_update().get(pk=cart.pk)
+    product = get_object_or_404(Product.objects.select_for_update(), id=product_id, is_available=True)
+    current = cart.items.filter(product=product).aggregate(total=Sum('quantity'))['total'] or 0
+    if product.stock < current + qty:
         return Response({'error': f'Only {product.stock} units available.'},
                         status=status.HTTP_400_BAD_REQUEST)
 
@@ -93,6 +96,7 @@ def cart_add_item(request):
 
 
 @api_view(['PATCH'])
+@transaction.atomic
 def cart_update_item(request, item_id):
     """
     PATCH /api/cart/items/<item_id>/ — Update quantity.
@@ -106,6 +110,7 @@ def cart_update_item(request, item_id):
 
     item = get_object_or_404(CartItem, id=item_id, cart=cart)
 
+    Cart.objects.select_for_update().get(pk=cart.pk)
     serializer = UpdateCartItemSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
@@ -114,7 +119,11 @@ def cart_update_item(request, item_id):
     if new_qty == 0:
         item.delete()
     else:
-        if item.product.stock < new_qty:
+        item.product = Product.objects.select_for_update().get(pk=item.product_id)
+        if not item.product.is_available or (item.purchase_option == 'set' and not item.product.has_set_option):
+            return Response({'error': 'This option is unavailable. Remove it from the cart.'}, status=400)
+        others = cart.items.filter(product=item.product).exclude(pk=item.pk).aggregate(total=Sum('quantity'))['total'] or 0
+        if item.product.stock < new_qty + others:
             return Response({'error': f'Only {item.product.stock} units available.'},
                             status=status.HTTP_400_BAD_REQUEST)
         item.quantity = new_qty
@@ -170,4 +179,6 @@ def cart_merge(request):
     session_id = serializer.validated_data['session_id']
     merged_cart = Cart.merge_guest_into_user(request.user, session_id)
 
-    return Response(_serialize_cart(merged_cart), status=status.HTTP_200_OK)
+    data = dict(_serialize_cart(merged_cart))
+    data['adjustments'] = getattr(merged_cart, 'adjustments', [])
+    return Response(data)

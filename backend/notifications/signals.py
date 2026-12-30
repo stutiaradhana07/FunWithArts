@@ -14,6 +14,7 @@ Triggers:
 import logging
 from django.conf import settings
 from django.dispatch import receiver
+from django.db import transaction
 from django.db.models.signals import post_save, pre_save
 from django.template.loader import render_to_string
 
@@ -73,12 +74,12 @@ def on_order_saved(sender, instance, created, **kwargs):
 
         # Trigger confirmation email & WhatsApp when order transitions to CONFIRMED
         if old_status != Order.OrderStatus.CONFIRMED and instance.status == Order.OrderStatus.CONFIRMED:
-            _send_order_confirmation(instance)
+            transaction.on_commit(lambda: _send_order_confirmation(instance), robust=True)
             _send_order_confirmed_whatsapp(instance)
 
         # Shipping notification: fire only when transitioning TO 'shipped'
         if instance.status == Order.OrderStatus.SHIPPED and old_status != Order.OrderStatus.SHIPPED:
-            _send_shipping_notification(instance)
+            transaction.on_commit(lambda: _send_shipping_notification(instance), robust=True)
 
 
 def _send_order_confirmation(order):
@@ -88,7 +89,7 @@ def _send_order_confirmation(order):
         'order': order,
         'items': items,
         'studio_name': 'Fun with Art',
-        'support_email': settings.DEFAULT_FROM_EMAIL,
+        'support_email': settings.SUPPORT_EMAIL,
     }
 
     subject = f'Order Confirmed – Fun with Art #{order.id}'
@@ -119,7 +120,7 @@ def _send_shipping_notification(order):
         'order': order,
         'items': items,
         'studio_name': 'Fun with Art',
-        'support_email': settings.DEFAULT_FROM_EMAIL,
+        'support_email': settings.SUPPORT_EMAIL,
     }
 
     subject = f'Your Fun with Art order #{order.id} is on the way!'
@@ -135,22 +136,17 @@ def _send_shipping_notification(order):
 
 @receiver(post_save, sender=Booking)
 def on_workshop_booked(sender, instance, created, **kwargs):
-    """
-    Post-save hook for bookings.
-
-    *If created* → send workshop booked email.
-    *If payment_status transitions to CONFIRMED* → send WhatsApp confirmation.
-    """
-    if created:
-        if instance.booking_type == Booking.BookingType.WORKSHOP:
-            _send_workshop_booked_email(instance)
-    else:
-        old_payment_status = getattr(instance, '_old_payment_status', None)
-        if old_payment_status != Booking.PaymentStatus.CONFIRMED and instance.payment_status == Booking.PaymentStatus.CONFIRMED:
-            if instance.booking_type == Booking.BookingType.HOME_TUITION:
-                _send_home_tuition_confirmed_whatsapp(instance)
-            else:
-                _send_workshop_confirmed_whatsapp(instance)
+    """Only confirm a workshop by email after the payment change commits."""
+    if instance.payment_status != Booking.PaymentStatus.CONFIRMED:
+        return
+    if not created and getattr(instance, '_old_payment_status', None) == Booking.PaymentStatus.CONFIRMED:
+        return
+    if instance.booking_type == Booking.BookingType.WORKSHOP:
+        transaction.on_commit(lambda: _send_workshop_booked_email(instance))
+        if not created:
+            _send_workshop_confirmed_whatsapp(instance)
+    elif not created and instance.booking_type == Booking.BookingType.HOME_TUITION:
+        _send_home_tuition_confirmed_whatsapp(instance)
 
 
 def _send_workshop_booked_email(booking):
@@ -162,7 +158,7 @@ def _send_workshop_booked_email(booking):
             'workshop': workshop,
             'user': booking.user,
             'studio_name': 'Fun with Art',
-            'support_email': settings.DEFAULT_FROM_EMAIL,
+            'support_email': settings.SUPPORT_EMAIL,
         }
 
         subject = f'Workshop Booked: {workshop.title} – Fun with Art'
@@ -280,7 +276,7 @@ def _send_exchange_submitted_email(exchange):
             'exchange': exchange,
             'order': exchange.order,
             'studio_name': 'Fun with Art',
-            'support_email': settings.DEFAULT_FROM_EMAIL,
+            'support_email': settings.SUPPORT_EMAIL,
         }
         subject = f'Exchange Request Received — {exchange.reference_id} | Fun with Art'
         body_plain = render_to_string('notifications/exchange_submitted.txt', context)
@@ -288,7 +284,7 @@ def _send_exchange_submitted_email(exchange):
 
         user = exchange.user if exchange.user else None
         send_email_async(subject, body_plain, body_html, [recipient], user=user)
-        logger.info('Exchange submission email sent for %s → %s', exchange.reference_id, recipient)
+        logger.info('Exchange submission email queued id=%s', exchange.pk)
     except Exception:
         logger.exception(
             'Failed to send exchange submission email for ExchangeRequest %s (non-fatal)',
@@ -315,7 +311,7 @@ def _send_exchange_decision_email(exchange):
             'exchange': exchange,
             'order': exchange.order,
             'studio_name': 'Fun with Art',
-            'support_email': settings.DEFAULT_FROM_EMAIL,
+            'support_email': settings.SUPPORT_EMAIL,
             'is_approved': is_approved,
         }
         subject = (
@@ -328,12 +324,7 @@ def _send_exchange_decision_email(exchange):
 
         user = exchange.user if exchange.user else None
         send_email_async(subject, body_plain, body_html, [recipient], user=user)
-        logger.info(
-            'Exchange decision email sent for %s (%s) → %s',
-            exchange.reference_id,
-            exchange.status,
-            recipient,
-        )
+        logger.info('Exchange decision email queued id=%s', exchange.pk)
     except Exception:
         logger.exception(
             'Failed to send exchange decision email for ExchangeRequest %s (non-fatal)',

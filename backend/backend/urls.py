@@ -11,6 +11,8 @@ from products.views import product_search
 
 from django.http import HttpResponse
 
+admin.site.index_title = "Studio dashboard"
+
 @api_view(['GET'])
 def health_check(request):
     return Response({'status': 'ok'})

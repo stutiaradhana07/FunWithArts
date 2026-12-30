@@ -1,7 +1,11 @@
 import razorpay
 
-KEY_ID = "rzp_test_SvcAHOM6mQQ4HB"
-KEY_SECRET = "JP46wvEypnMrPdG3ybYhriaY"
+import os
+
+KEY_ID = os.environ['RAZORPAY_KEY_ID']
+KEY_SECRET = os.environ['RAZORPAY_KEY_SECRET']
+if not KEY_ID.startswith('rzp_test_'):
+    raise RuntimeError('Use a test account.')
 
 try:
     print("Initializing client...")

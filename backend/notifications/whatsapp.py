@@ -57,13 +57,7 @@ def _send_whatsapp_thread(recipient_phone, template_name, variables):
             from_number = getattr(settings, 'TWILIO_WHATSAPP_FROM', 'whatsapp:+14155238886')
 
             if not account_sid or not auth_token:
-                logger.warning(
-                    "[WhatsApp Twilio] Missing credentials. Falling back to Console Sandbox logging.\n"
-                    "Recipient: %s\n"
-                    "Message: %s",
-                    phone_e164, formatted_body
-                )
-                _log_to_console(phone_e164, template_name, variables, formatted_body)
+                logger.warning("WhatsApp credentials missing. Message not sent.")
                 return
 
             # Invoke Twilio API using standard basic auth
@@ -76,41 +70,24 @@ def _send_whatsapp_thread(recipient_phone, template_name, variables):
                 'Body': formatted_body
             }
 
-            response = requests.post(url, data=payload, auth=(account_sid, auth_token))
+            response = requests.post(url, data=payload, auth=(account_sid, auth_token), timeout=10)
             
             if response.status_code in (200, 201):
-                logger.info(
-                    "[WhatsApp Twilio] Sent successfully — To=%s, Template=%s",
-                    phone_e164, template_name
-                )
+                logger.info("WhatsApp accepted template=%s", template_name)
             else:
-                logger.error(
-                    "[WhatsApp Twilio] Failed to send — Status=%d, Error=%s",
-                    response.status_code, response.text
-                )
-                # Fallback to logging
-                _log_to_console(phone_e164, template_name, variables, formatted_body)
+                logger.error("WhatsApp rejected template=%s status=%d", template_name, response.status_code)
 
         else:
             # Default Console Sandbox logging
             _log_to_console(phone_e164, template_name, variables, formatted_body)
 
-    except Exception:
-        logger.exception("Failed to dispatch WhatsApp message (non-fatal)")
+    except Exception as exc:
+        logger.error("WhatsApp dispatch failed error=%s", type(exc).__name__)
+
 
 def _log_to_console(phone, template_name, variables, formatted_body):
-    """Log WhatsApp formatted message to server standard logs."""
-    logger.info(
-        "\n================ WHATSAPP SANDBOX LOG ================\n"
-        "To: %s\n"
-        "Template: %s\n"
-        "Variables: %s\n"
-        "Message Body:\n"
-        "------------------------------------------------------\n"
-        "%s\n"
-        "======================================================\n",
-        phone, template_name, variables, formatted_body
-    )
+    logger.info("WHATSAPP SANDBOX LOG template=%s", template_name)
+
 
 def send_whatsapp_async(recipient_phone, template_name, variables):
     """

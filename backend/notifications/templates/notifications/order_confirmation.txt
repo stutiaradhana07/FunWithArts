@@ -22,4 +22,4 @@ Payment method: {{ order.get_payment_method_display }}
 Questions? Reply to this email or reach us at {{ support_email }}.
 
 —
-Udaan Studio · New Delhi · Handcrafted with patience.
+Fun With Art · New Delhi · Handcrafted with patience.

@@ -9,7 +9,11 @@ from .views import (
     register_user,
 )
 
+from .addresses import addresses, address_detail
+
 urlpatterns = [
+    path('addresses/', addresses),
+    path('addresses/<int:pk>/', address_detail),
     path('register/', register_user),
     path('login/', login_user),
     path('google/', google_login),

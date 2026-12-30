@@ -1,5 +1,11 @@
 # Udaan Studio — Complete Frontend Report
 
+> Historical frontend snapshot. Its original folder is now named
+> `funwithart-main`; other implementation notes may not match the current
+> repository. The backend
+> integration section below was refreshed against the current Django routes;
+> verify frontend behavior in source before relying on the other sections.
+
 ## 1. Project Overview
 
 **Udaan Studio** is a premium handmade pottery e-commerce website for a Delhi-based ceramics brand.  
@@ -23,14 +29,14 @@ There are **two coexisting frontend versions** in the project — an **original 
 | Fonts | Google Fonts (Playfair Display + Inter) | — |
 | Smooth Scroll (HTML only) | Lenis (CDN) | 1.0.29 |
 
-**Dev server command:** `npm run dev` (inside `udaan-store/`)
+**Dev server command:** `npm run dev` (inside `funwithart-main/`)
 
 ---
 
 ## 3. Directory Structure
 
 ```
-udaan-store/
+funwithart-main/
 ├── index.html                     ← Root HTML shell for the React SPA
 ├── vite.config.js
 ├── tailwind.config.js
@@ -83,7 +89,7 @@ udaan-store/
             └── ScrollToTop.jsx
 ```
 
-> **Note:** There are also legacy static HTML pages (`cart.html`, `checkout.html`, `collection.html`, `contact.html`, `product.html`, `wishlist.html`) at the root of `udaan-store/`. These are the **original HTML prototype** and are NOT part of the React app. They are dead weight at this point — but they show design intent.
+> **Note:** There are also static HTML pages (`cart.html`, `checkout.html`, `collection.html`, `contact.html`, `product.html`, `wishlist.html`) at the root of `funwithart-main/`. Their relationship to the active frontend should be verified before changing or removing them.
 
 ---
 
@@ -462,26 +468,35 @@ All images are **real studio photos** — no stock imagery.
 | 13 | Product detail always shows same 2 "detail" images regardless of product | `ProductDetail.jsx` | Medium |
 | 14 | Checkout order summary shows `Qty: 1` hardcoded instead of `item.quantity` | `Checkout.jsx` (line 184) | Medium |
 | 15 | WhatsApp real studio videos in `/public/` are unused | — | Low |
-| 16 | Static HTML files (6) still exist alongside React app | root of `udaan-store/` | Low |
+| 16 | Static HTML files coexist with the React app | root of `funwithart-main/` | Low |
 
 ---
 
 ## 16. Backend Integration Checklist
 
-When the Django backend is ready, here are the specific frontend connection points:
+The Django backend is implemented. Use
+[API_CONTRACT.md](./API_CONTRACT.md) for request fields, response shapes, and
+authentication requirements.
 
 | Frontend Feature | Django Endpoint Needed |
 |---|---|
-| Product listing (Bestsellers, Collections) | `GET /api/products/` |
-| Product detail | `GET /api/products/:id/` |
-| Pincode delivery check | `GET /api/delivery-check/?pincode=XXXXXX` |
-| Newsletter signup | `POST /api/newsletter/subscribe/` |
-| Cart sync (optional, for logged-in users) | `GET/POST/PATCH /api/cart/` |
-| Order placement (Checkout submit) | `POST /api/orders/` |
-| Payment integration | Razorpay/Stripe webhook + order status update |
-| User auth (login/signup) | `POST /api/auth/login/`, `/api/auth/register/` |
+| Product listing/detail/categories | `GET /api/products/`, `/api/products/{id}/`, `/api/products/categories/` |
+| Product search | `GET /api/search/?q=...` |
+| Delivery estimate | `GET /api/delivery-check/?pincode=XXXXXX` |
+| Newsletter | `POST /api/newsletter/subscribe/` |
+| Guest or signed-in cart | `/api/cart/` routes; guests must send a stable `session_id` |
+| Create order/order history | `POST /api/orders/`; authenticated history at `GET /api/orders/` |
+| Online order payment | Razorpay endpoints under `/api/payments/`; see [PAYMENT_INTEGRATION.md](./PAYMENT_INTEGRATION.md) |
+| Sign-up/sign-in | `POST /api/auth/register/`, `/api/auth/login/`; use returned token on protected routes |
+| Profile and wishlist | `/api/users/profile/` and `/api/users/wishlist/` (authenticated) |
+| Workshops and bookings | `/api/workshops/` routes; booking/payment requires authentication |
+| Published blog posts | `GET /api/blogs/` and `GET /api/blogs/{slug}/` |
+| Product reviews and questions | `/api/products/{id}/reviews/` and `/api/products/{id}/questions/` |
+| Exchanges | `/api/exchanges/` routes; authenticated, with multipart upload for submission |
 
-> The frontend currently uses a **localStorage cart** with no authentication. If you want user accounts, you'll need to add an auth flow on the frontend too.
+This table documents backend availability, not whether the current frontend
+already calls each endpoint. Verify the active frontend implementation before
+assuming a flow is integrated.
 
 ---
 

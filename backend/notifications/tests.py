@@ -196,3 +196,19 @@ class WhatsAppSignalTests(TestCase):
         mock_send_whatsapp.reset_mock()
         booking.save()
         mock_send_whatsapp.assert_not_called()
+
+    @patch("notifications.signals.send_whatsapp_async")
+    def test_workshop_email_after_confirmation_only(self, _whatsapp):
+        from django.core import mail
+        with self.captureOnCommitCallbacks(execute=True):
+            booking = Booking.objects.create(user=self.user, workshop=self.workshop,
+                seats=2, payment_status=Booking.PaymentStatus.PENDING)
+        self.assertEqual(len(mail.outbox), 0)
+        with self.captureOnCommitCallbacks(execute=True):
+            booking.payment_status = Booking.PaymentStatus.CONFIRMED
+            booking.save()
+            booking.save()
+            self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        self.assertIn(self.workshop.title, mail.outbox[0].subject)

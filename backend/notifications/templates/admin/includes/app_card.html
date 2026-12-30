@@ -1,0 +1,21 @@
+<section class="studio-app-card" data-app="{{ app.app_label }}">
+  <header class="studio-app-card-heading">
+    <span class="studio-app-monogram" aria-hidden="true">{{ app.name|slice:":1" }}</span>
+    <div>
+      <h3>{{ app.name }}</h3>
+      <p>{{ app.models|length }} section{{ app.models|length|pluralize }}</p>
+    </div>
+  </header>
+  <ul class="studio-model-list">
+    {% for model in app.models %}
+    <li>
+      <a class="studio-model-link" href="{{ model.admin_url }}">
+        <span>{{ model.name }}</span><span aria-hidden="true">›</span>
+      </a>
+      {% if model.add_url %}
+      <a class="studio-add-link" href="{{ model.add_url }}">Add</a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>

@@ -8,7 +8,7 @@ from django.utils.text import slugify
 def _video_storage():
     """Deferred storage: only imports cloudinary_storage when actually writing a file.
     In local dev (DEBUG=True) this falls back to regular FileSystemStorage."""
-    if getattr(settings, 'DEBUG', False):
+    if settings.STORAGES['default']['BACKEND'] == 'django.core.files.storage.FileSystemStorage':
         from django.core.files.storage import FileSystemStorage
         return FileSystemStorage()
     try:
@@ -36,7 +36,7 @@ class Product(models.Model):
     slug = models.SlugField(max_length=255, unique=True, db_index=True)
     description = models.TextField()
     price = models.DecimalField(max_digits=10, decimal_places=2)
-    stock = models.IntegerField(default=0)
+    stock = models.PositiveIntegerField(default=0)
     image = models.ImageField(upload_to='products/', null=True, blank=True)
     image2 = models.ImageField(upload_to='products/', null=True, blank=True)
     image3 = models.ImageField(upload_to='products/', null=True, blank=True)

@@ -430,6 +430,7 @@ export default function BlogIndex() {
           <p>© {new Date().getFullYear()} Fun With Art - Handcrafted in New Delhi</p>
           <div className="blog-footer__links">
             <Link to="/contact">Contact</Link>
+            <a href="mailto:notifications@funwithartstudio.com">notifications@funwithartstudio.com</a>
             <Link to="/support">Support</Link>
             <Link to="/legal">Legal</Link>
           </div>

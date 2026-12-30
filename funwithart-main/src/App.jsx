@@ -57,6 +57,31 @@ export default function App() {
     setShowIntro(onHome);
   }, [location.pathname]);
 
+  useEffect(() => {
+    const path = location.pathname.replace(/\/+$/, '') || '/';
+    const publicPage = ['/', '/collection', '/about', '/contact', '/studio', '/support', '/blogs', '/legal'].includes(path)
+      || /^\/(product|blogs)\/[^/]+$/.test(path);
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.href = 'https://www.funwithartstudio.com' + path;
+    let robots = document.querySelector('meta[name="robots"]');
+    if (!robots) {
+      robots = document.createElement('meta');
+      robots.name = 'robots';
+      document.head.appendChild(robots);
+    }
+    robots.content = publicPage ? 'index,follow' : 'noindex,nofollow';
+    const descriptions = {
+      '/collection': 'Browse handmade ceramics and pottery from the Fun With Art studio in New Delhi.',
+      '/studio': 'Explore pottery workshops, studio experiences and art classes in New Delhi.',
+      '/contact': 'Contact Fun With Art about an order, workshop or handmade ceramic piece.',
+      '/support': 'Get help with delivery, returns and orders from Fun With Art.',
+      '/about': 'Meet the New Delhi studio behind Fun With Art ceramics.',
+      '/blogs': 'Read stories, techniques and practical tips from the Fun With Art pottery studio.',
+    };
+    document.querySelector('meta[name="description"]').content =
+      descriptions[path] || 'Handcrafted ceramics and pottery workshops from Fun With Art in New Delhi.';
+  }, [location.pathname]);
+
   // ── Shell class composition ──
   const isBlogRoute = location.pathname.startsWith('/blogs');
   const shellClass = [

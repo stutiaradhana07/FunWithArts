@@ -77,6 +77,19 @@ class ProductAdminTests(TestCase):
         self.assertContains(response, 'Peacock Diya')
         self.assertContains(response, 'Clay Planter')
 
+    def test_admin_dashboard_groups_workspaces_and_shows_permitted_shortcuts(self):
+        self.client.login(username='admin_staff', password='Password123!')
+        response = self.client.get(reverse('admin:index'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Your workspaces')
+        self.assertContains(response, 'Products')
+        self.assertContains(response, 'Orders')
+        self.assertContains(response, 'Workshops')
+        self.assertContains(response, reverse('admin:products_product_add'))
+        self.assertContains(response, reverse('admin:orders_order_changelist'))
+        self.assertContains(response, 'admin/css/studio_admin.css')
+
     def test_kpi_summary_bar_renders(self):
         self.client.login(username='admin_staff', password='Password123!')
         url = reverse('admin:products_product_changelist')

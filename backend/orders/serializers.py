@@ -5,7 +5,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from django.core.validators import RegexValidator
 from products.models import Product
-from .delivery import lookup_pincode
+from .delivery import lookup_pincode, SHIPPING_FEE
 from .models import Order, OrderItem, ExchangeRequest
 
 PHONE_VALIDATOR = RegexValidator(
@@ -15,6 +15,7 @@ PHONE_VALIDATOR = RegexValidator(
 
 
 class OrderItemCreateSerializer(serializers.Serializer):
+    quoted_price = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)
     product_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1)
     purchase_option = serializers.ChoiceField(choices=['individual', 'set'], default='individual')
@@ -36,7 +37,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 class GuestOrderLookupSerializer(serializers.Serializer):
     contact_email = serializers.EmailField()
-    order_id = serializers.IntegerField()
+    order_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
 
 
 class OrderSerializer(serializers.ModelSerializer):
@@ -67,6 +68,7 @@ class OrderSerializer(serializers.ModelSerializer):
 
 
 class OrderCreateSerializer(serializers.Serializer):
+    quoted_shipping = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)
     contact_email = serializers.EmailField()
     contact_phone = serializers.CharField(max_length=10, validators=[PHONE_VALIDATOR])
     shipping_first_name = serializers.CharField(max_length=120)
@@ -87,6 +89,8 @@ class OrderCreateSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         item_payloads = validated_data.pop('items')
+        if validated_data.pop('quoted_shipping', SHIPPING_FEE) != SHIPPING_FEE:
+            raise serializers.ValidationError({'items': ['Shipping changed. Reload checkout to review the new cost.']})
         shipping_address_line_2 = validated_data.pop('shipping_address_line_2', '')
         # user is passed via save(user=...) from the view
         user = validated_data.pop('user', None)
@@ -104,6 +108,7 @@ class OrderCreateSerializer(serializers.Serializer):
             subtotal = Decimal('0.00')
             order_items = []
 
+            requested = {}
             for item in item_payloads:
                 product = product_map.get(item['product_id'])
                 if product is None:
@@ -112,7 +117,8 @@ class OrderCreateSerializer(serializers.Serializer):
                     )
 
                 qty = item['quantity']
-                if product.stock < qty:
+                requested[product.pk] = requested.get(product.pk, 0) + qty
+                if product.stock < requested[product.pk]:
                     raise serializers.ValidationError(
                         {'items': [f"Only {product.stock} units available for '{product.name}'."]}
                     )
@@ -129,11 +135,13 @@ class OrderCreateSerializer(serializers.Serializer):
                     unit_price = product.price
                     product_name = product.name
 
+                if item.get('quoted_price', unit_price) != unit_price:
+                    raise serializers.ValidationError({'items': ['A price changed. Refresh your cart before ordering.']})
                 line_total = unit_price * qty
                 subtotal += line_total
                 order_items.append((product, qty, line_total, unit_price, product_name, purchase_option))
 
-            shipping_fee = Decimal('99.00')
+            shipping_fee = SHIPPING_FEE
             total_amount = subtotal + shipping_fee
 
             # Set initial order status based on payment method

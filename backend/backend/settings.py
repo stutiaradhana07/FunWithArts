@@ -249,49 +249,51 @@ if 'test' in sys.argv or os.environ.get('DJANGO_TEST'):
     REST_FRAMEWORK['DEFAULT_THROTTLE_CLASSES'] = []
 
 # --- EXTERNAL SERVICES (Razorpay, Email, Google) ---
-RAZORPAY_KEY_ID = os.getenv('RAZORPAY_KEY_ID', 'rzp_live_Svg2fjfD0uZaet')
-RAZORPAY_KEY_SECRET = os.getenv('RAZORPAY_KEY_SECRET', 'Cj7SfKSl2jh6bfHmDyvt4SYj')
+def required_setting(name):
+    value = os.getenv(name, '').strip()
+    if not value:
+        raise ImproperlyConfigured(f'{name} is required.')
+    return value
 
-# Automatically override if the old/invalid credentials are still present in environment
-if RAZORPAY_KEY_ID in ('rzp_test_StI82O7Jm3heNM', 'rzp_test_SvcAHOM6mQQ4HB', 'rzp_test_Svf9ZzQwWcvrNi', ''):
-    RAZORPAY_KEY_ID = 'rzp_live_Svg2fjfD0uZaet'
-    RAZORPAY_KEY_SECRET = 'Cj7SfKSl2jh6bfHmDyvt4SYj'
 
-RAZORPAY_WEBHOOK_SECRET = os.getenv('RAZORPAY_WEBHOOK_SECRET', 'FwA_WebHo0k_Secr3t_2026')
+RAZORPAY_KEY_ID = required_setting('RAZORPAY_KEY_ID')
+RAZORPAY_KEY_SECRET = required_setting('RAZORPAY_KEY_SECRET')
+RAZORPAY_WEBHOOK_SECRET = required_setting('RAZORPAY_WEBHOOK_SECRET')
 
-# Defaulting to console for now as requested
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+# Zoho Email Configuration
+EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtppro.zoho.com')
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
-EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() == 'true'
 EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'false').lower() == 'true'
-DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Fun with Art <hello@funwithart.com>')
+
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'Fun with Art <notifications@funwithartstudio.com>')
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '10'))
 
-FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+PASSWORD_RESET_TIMEOUT = 24 * 60 * 60
+SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL', 'notifications@funwithartstudio.com')
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
 
 # --- CLOUDINARY ---
-CLOUDINARY_URL = os.getenv('CLOUDINARY_URL', 'cloudinary://116638983442739:e8-k5e_wBQbFZulkSnBsbcSrKgc@drclxydp1')
-
-import urllib.parse as _urlparse
-try:
-    _cld = _urlparse.urlparse(CLOUDINARY_URL)
+CLOUDINARY_URL = os.getenv('CLOUDINARY_URL', '') if DEBUG else required_setting('CLOUDINARY_URL')
+if not DEBUG:
+    from urllib.parse import urlparse
+    try:
+        _cld = urlparse(CLOUDINARY_URL)
+        if _cld.scheme != 'cloudinary' or not all((_cld.hostname, _cld.username, _cld.password)):
+            raise ValueError
+    except ValueError:
+        raise ImproperlyConfigured('Invalid CLOUDINARY_URL.') from None
     CLOUDINARY_STORAGE = {
         'CLOUD_NAME': _cld.hostname,
         'API_KEY': _cld.username,
         'API_SECRET': _cld.password,
     }
-except Exception:
-    CLOUDINARY_STORAGE = {
-        'CLOUD_NAME': 'drclxydp1',
-        'API_KEY': '116638983442739',
-        'API_SECRET': 'e8-k5e_wBQbFZulkSnBsbcSrKgc',
-    }
-
-os.environ.setdefault('CLOUDINARY_URL', CLOUDINARY_URL)
 
 if DEBUG:
     # In local dev: use local filesystem — no Cloudinary network calls at all.
@@ -337,4 +339,4 @@ WHATSAPP_PROVIDER = os.getenv('WHATSAPP_PROVIDER', 'console')
 TWILIO_ACCOUNT_SID = os.getenv('TWILIO_ACCOUNT_SID', '')
 TWILIO_AUTH_TOKEN = os.getenv('TWILIO_AUTH_TOKEN', '')
 TWILIO_WHATSAPP_FROM = os.getenv('TWILIO_WHATSAPP_FROM', 'whatsapp:+14155238886')
-
+

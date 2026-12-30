@@ -104,7 +104,7 @@
 
         <!-- Guest Lookup (always visible) -->
         <div class="lookup-card" id="lookup-section">
-            <h2>Quick Lookup</h2>
+            <h2>Track a guest order</h2>
             <p class="hint">Enter your order ID and the email you used at checkout.</p>
             <div class="lookup-row">
                 <div class="lookup-field">
@@ -115,7 +115,11 @@
                     <label for="lookup-email">Contact Email</label>
                     <input type="email" id="lookup-email" placeholder="you@example.com">
                 </div>
-                <button class="btn" id="lookup-btn">Track Order</button>
+                <div class="lookup-field">
+                    <label for="lookup-code">Email code</label>
+                    <input type="text" id="lookup-code" autocomplete="one-time-code" placeholder="Leave blank to request a code">
+                </div>
+                <button class="btn" id="lookup-btn">Send code</button>
             </div>
             <p class="lookup-error" id="lookup-error"></p>
         </div>
@@ -218,10 +222,10 @@
                 '<a href="/collection" class="btn btn-outline">Continue Shopping</a></div>';
         }
 
-        function showLookupResult(order) {
-            document.getElementById('divider-text').textContent = 'Lookup Result';
-            renderOrders([order]);
-        }
+        const codeField = document.getElementById('lookup-code');
+        codeField.addEventListener('input', () => {
+            document.getElementById('lookup-btn').textContent = codeField.value.trim() ? 'Track order' : 'Send code';
+        });
 
         // ── Guest Lookup Handler ──
         document.getElementById('lookup-btn').addEventListener('click', async () => {
@@ -244,8 +248,12 @@
             btn.disabled = true;
 
             try {
-                const order = await window.UdaanAPI.guestOrderLookup(orderId, email);
-                showLookupResult(order);
+                const code = codeField.value.trim() || undefined;
+                const result = await window.UdaanAPI.guestOrderLookup(orderId, email, code);
+                document.getElementById('divider-text').textContent = code
+                    ? 'Order #' + result.id + ' — ' + result.status
+                    : result.detail + ' The code expires in 10 minutes.';
+                if (!code) codeField.focus();
             } catch (error) {
                 showLookupError(error.message || 'Order not found. Check your order ID and email.');
                 document.getElementById('divider-text').textContent = 'Your Order History';

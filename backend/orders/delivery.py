@@ -7,6 +7,10 @@ Lookup order:
   3. Default zone by India postal region (first digit)
 """
 from dataclasses import dataclass
+from decimal import Decimal
+
+# Flat fee for all supported destinations, in INR.
+SHIPPING_FEE = Decimal('99.00')
 
 from .models import PincodeRule, ShippingZone
 
@@ -48,7 +52,7 @@ def _result_from_zone(pincode: str, zone: ShippingZone) -> DeliveryLookupResult:
     else:
         message = (
             f'Sorry, we do not ship to {zone.name} yet. '
-            'Contact us at support@funwithart.com for special arrangements.'
+            'Contact us at notifications@funwithartstudio.com for special arrangements.'
         )
     return DeliveryLookupResult(
         pincode=pincode,

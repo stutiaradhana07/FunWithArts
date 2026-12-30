@@ -1,3 +1,9 @@
+from django.core import signing
+from django.core.cache import cache
+from django.core.mail import send_mail
+from django.views.decorators.cache import never_cache
+from rest_framework.decorators import throttle_classes
+from rest_framework.throttling import SimpleRateThrottle
 import razorpay
 from django.conf import settings
 from rest_framework import status
@@ -6,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import get_object_or_404
-from .delivery import lookup_pincode
+from .delivery import lookup_pincode, SHIPPING_FEE
 from .models import Order, ExchangeRequest
 from .serializers import (
     GuestOrderLookupSerializer,
@@ -58,9 +64,9 @@ def order_list_create(request):
         'total_amount', '-total_amount',
     }
     if ordering_param in allowed_ordering:
-        qs = qs.order_by(ordering_param)
+        qs = qs.order_by(ordering_param, '-pk')
     else:
-        qs = qs.order_by('-created_at')
+        qs = qs.order_by('-created_at', '-pk')
 
     # Paginate (PageNumberPagination, 10 per page)
     paginator = PageNumberPagination()
@@ -88,6 +94,8 @@ def order_detail(request, pk):
 
 @api_view(['GET'])
 def delivery_check(request):
+    if request.query_params.get('quote') == 'flat' and 'pincode' not in request.query_params:
+        return Response({'shipping_fee': SHIPPING_FEE, 'currency': 'INR'})
     pincode = request.query_params.get('pincode', '').strip()
 
     if not pincode.isdigit() or len(pincode) != 6:
@@ -103,30 +111,49 @@ def delivery_check(request):
         )
 
     result = lookup_pincode(pincode)
-    return Response(result.as_dict())
+    return Response({**result.as_dict(), 'shipping_fee': SHIPPING_FEE if result.is_serviceable else None,
+                     'currency': 'INR'})
 
 
-@api_view(['GET'])
+class TrackingThrottle(SimpleRateThrottle):
+    scope = 'guest_tracking'
+    rate = '12/min'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+@never_cache
+@api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([TrackingThrottle])
 def guest_order_lookup(request):
-    """
-    GET /api/orders/lookup/?contact_email=&order_id=
-    Allows guests (or anyone) to look up an order by email + order ID.
-    No authentication required.
-    """
-    serializer = GuestOrderLookupSerializer(data=request.query_params)
+    serializer = GuestOrderLookupSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    order = Order.objects.filter(
+        pk=data['order_id'], user__isnull=True,
+        contact_email__iexact=data['contact_email'],
+    ).first()
+    code = request.data.get('code')
+    if code is None:
+        if order and cache.add(f'tracking-mail:{order.pk}', True, timeout=60):
+            signer = signing.TimestampSigner(salt='guest-tracking')
+            code = signer.sign(f'{order.pk}:{order.contact_email}').rsplit(':', 2)
+            send_mail('Your order tracking code',
+                      f'Paste this code within 10 minutes to track order #{order.pk}:\n{code[1]}:{code[2]}',
+                      settings.DEFAULT_FROM_EMAIL, [order.contact_email], fail_silently=True)
+        return Response({'detail': 'If the guest order matches, check your email for a tracking code.'}, status=202)
 
-    contact_email = serializer.validated_data['contact_email']
-    order_id = serializer.validated_data['order_id']
-
-    order = get_object_or_404(
-        Order.objects.prefetch_related('items'),
-        pk=order_id,
-        contact_email__iexact=contact_email,
-    )
-
-    return Response(OrderSerializer(order).data)
+    if order and isinstance(code, str) and code.count(':') == 1:
+        signer = signing.TimestampSigner(salt='guest-tracking')
+        try:
+            signer.unsign(f'{order.pk}:{order.contact_email}:{code}', max_age=600)
+        except (signing.BadSignature, ValueError):
+            pass
+        else:
+            return Response({'id': order.pk, 'status': order.status})
+    return Response({'detail': 'Invalid or expired tracking code.'}, status=403)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

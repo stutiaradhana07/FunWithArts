@@ -55,7 +55,7 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
         try:
             uid = force_str(urlsafe_base64_decode(uidb64))
-            user = User.objects.get(pk=uid)
+            user = User.objects.select_for_update().get(pk=uid)
         except (TypeError, ValueError, OverflowError, User.DoesNotExist):
             raise serializers.ValidationError({'uidb64': 'Invalid or expired reset link.'})
 
@@ -67,6 +67,8 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
     def save(self):
         user = self.validated_data['user']
+        from rest_framework.authtoken.models import Token
+        Token.objects.filter(user=user).delete()
         user.set_password(self.validated_data['new_password'])
         user.save()
         return user

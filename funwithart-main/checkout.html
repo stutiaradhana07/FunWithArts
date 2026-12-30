@@ -235,6 +235,11 @@
 
                 <div class="checkout-box">
                     <h2>2. Shipping Address</h2>
+                    <div id="saved-shipping" hidden class="input-group">
+                        <label for="shipping-choice">Saved address</label>
+                        <select id="shipping-choice" style="padding:12px;width:100%;max-width:100%"></select>
+                    </div>
+                    <p role="status" id="shipping-status"></p>
                     <div class="form-row">
                         <div class="input-group">
                             <label>First Name</label>
@@ -337,6 +342,7 @@
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">FAQ</a></li>
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">Shipping & Returns</a></li>
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">Contact Us</a></li>
+                    <li style="margin-bottom: 15px;"><a href="mailto:notifications@funwithartstudio.com" style="color: #ccc; overflow-wrap: anywhere; text-transform: none; text-underline-offset: 3px;">notifications@funwithartstudio.com</a></li>
                 </ul>
             </div>
             <div class="footer-col">
@@ -391,10 +397,14 @@
             var firstName = form.querySelector('[name="shipping_first_name"]')?.value.trim() || '';
             var email = form.querySelector('[name="contact_email"]')?.value.trim() || '';
             var paymentMethod = form.querySelector('input[name="payment"]:checked')?.value || 'cod';
-            var subtotal = items.reduce(function (sum, item) {
-                return sum + ((Number(item.basePrice) || 0) * (Number(item.qty) || 1));
-            }, 0);
-            var shippingFee = 99;
+            if (Array.isArray(order.items)) {
+                items = order.items.map(line => ({
+                    title: line.product_name, qty: line.quantity, basePrice: line.unit_price,
+                    productId: line.product
+                }));
+            }
+            var subtotal = Number(order.subtotal);
+            var shippingFee = Number(order.shipping_fee);
 
             return {
                 id: order?.id || '',
@@ -404,7 +414,7 @@
                 paymentMethod: paymentMethod,
                 subtotal: subtotal,
                 shipping: shippingFee,
-                total: subtotal + shippingFee,
+                total: Number(order.total_amount),
                 itemCount: items.reduce(function (count, item) {
                     return count + (Number(item.qty) || 1);
                 }, 0),
@@ -420,6 +430,7 @@
             };
         }
 
+        var checkoutShippingFee = null;
         function renderCheckout() {
             var itemsContainer = document.getElementById('checkout-items');
 
@@ -494,7 +505,7 @@
                         '  <div class="checkout-item-price">₹' + itemTotal + '</div>' +
                         '</div>';
                 });
-                var shippingFee = 99;
+                var shippingFee = checkoutShippingFee;
                 var total = subtotal + shippingFee;
                 document.getElementById('sum-subtotal').innerText = '₹' + subtotal.toLocaleString('en-IN');
                 document.getElementById('sum-shipping').innerText = '₹' + shippingFee.toLocaleString('en-IN');
@@ -661,7 +672,7 @@
 
             try {
                 // 1. Create the order (status: PENDING for online, CONFIRMED for COD)
-                var order = await window.UdaanAPI.submitCheckoutOrder(form, cartItems);
+                var order = await window.UdaanAPI.submitCheckoutOrder(form, cartItems, checkoutShippingFee);
 
                 if (paymentMethod === 'cod') {
                     // COD: direct confirmation — no payment gateway needed
@@ -786,7 +797,53 @@
                     return;
                 }
             } else {
+                if (window.UdaanAPI.isLoggedIn()) {
+                    const api = window.UdaanAPI;
+                    const owner = api.getAuth().token;
+                    const form = document.getElementById('checkout-form');
+                    const picker = document.getElementById('shipping-choice');
+                    function currentOwner() {
+                        if (!form.isConnected) return false;
+                        if (api.getAuth()?.token === owner) return true;
+                        form.reset();
+                        picker.replaceChildren();
+                        location.reload();
+                        return false;
+                    }
+                    api.fetchAddresses().then(function (book) {
+                        if (!currentOwner() || !book.length) return;
+                        picker.add(new Option('Enter a new address', ''));
+                        book.forEach(function (entry) {
+                            picker.add(new Option(entry.label + ' · ' + entry.city + ' ' + entry.pincode, entry.id));
+                        });
+                        const fields = {full:'address_line_1', city:'city', state:'state', pincode:'pincode'};
+                        picker.onchange = function () {
+                            const entry = book.find(item => String(item.id) === picker.value);
+                            Object.entries(fields).forEach(function ([key, suffix]) {
+                                form.elements.namedItem('shipping_' + suffix).value = entry?.[key] || '';
+                            });
+                        };
+                        document.getElementById('saved-shipping').hidden = false;
+                        const preferred = book.find(entry => entry.is_default);
+                        if (preferred && Object.values(fields).every(key => !form.elements.namedItem('shipping_' + key).value)) {
+                            picker.value = String(preferred.id);
+                            picker.onchange();
+                        }
+                    }).catch(function () {
+                        if (currentOwner()) document.getElementById('shipping-status').textContent =
+                            'Saved addresses are unavailable. Please enter your address below.';
+                    });
+                }
                 await buildProductImageMap();
+                try {
+                    checkoutShippingFee = await window.UdaanAPI.shippingFee();
+                } catch {
+                    document.getElementById('place-btn').disabled = true;
+                    document.getElementById('sum-shipping').textContent = 'Unavailable';
+                    document.getElementById('checkout-items').innerHTML =
+                        '<p role="alert">Could not load shipping. <button type="button" onclick="location.reload()">Retry</button></p>';
+                    return;
+                }
                 await loadSelectedCartItems();
             }
 
