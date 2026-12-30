@@ -783,6 +783,16 @@
     return request('/cart/');
   }
 
+  function trackItems(event, items) {
+    if (!window.gtag || !items.length) return;
+    try {
+      const value = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      if (Number.isFinite(value)) window.gtag('event', event, {
+        currency: 'INR', value: Number(value.toFixed(2)), items
+      });
+    } catch (error) { console.warn('Analytics unavailable'); }
+  }
+
   async function addToCart(productId, quantity = 1, purchaseOption = 'individual') {
     if (!isLoggedIn()) {
       showAuthModal("To add beautiful handcrafted pieces to your bag, please sign in or create an artisan account.");
@@ -797,6 +807,11 @@
       }),
     });
     _cachedCartCount = cart.item_count || 0;
+    const line = cart.items?.find(i => String(i.product_id) === String(productId) && i.purchase_option === purchaseOption);
+    if (line) trackItems('add_to_cart', [{
+      item_id: String(productId), item_name: line.product_name, item_variant: purchaseOption,
+      price: Number(line.price), quantity: Number(quantity) || 1
+    }]);
     return cart;
   }
 
@@ -1727,6 +1742,7 @@ window.addEventListener('load', updateNavLinks);
     syncGuestWishlistToServer,
     // Cart API
     fetchCart,
+    trackItems,
     addToCart,
     updateCartItem,
     removeCartItem,

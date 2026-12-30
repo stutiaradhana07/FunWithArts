@@ -46,7 +46,7 @@
         .qty-controls { display: flex; align-items: center; border: 1px solid #ddd; border-radius: 50px; padding: 2px 15px; }
         .qty-btn { background: none; border: none; font-size: 1.2rem; color: #555; padding: 0 10px; }
         .qty-val { font-family: var(--art-font); font-weight: bold; font-size: 0.9rem; width: 30px; text-align: center; }
-        .remove-btn { background: none; border: none; font-family: var(--art-font); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #888; text-decoration: underline; transition: 0.3s;}
+        .remove-btn { background: none; border: none; font-family: var(--art-font); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #626262; text-decoration: underline; transition: 0.3s;}
         .remove-btn:hover { color: #e63946; }
 
         /* SUMMARY */
@@ -69,7 +69,7 @@
 
         /* Hidden by default until renderCart() reveals the appropriate state */
         #summary-section { display: none; }
-        #cart-loading { text-align: center; padding: 60px 0; font-family: var(--art-font); letter-spacing: 2px; text-transform: uppercase; font-size: 0.85rem; color: #888; }
+        #cart-loading { text-align: center; padding: 60px 0; font-family: var(--art-font); letter-spacing: 2px; text-transform: uppercase; font-size: 0.85rem; color: #626262; }
         .loading-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-color); margin: 0 4px; animation: dotPulse 1.4s infinite ease-in-out; }
         .loading-dot:nth-child(1) { animation-delay: 0s; }
         .loading-dot:nth-child(2) { animation-delay: 0.2s; }
@@ -165,7 +165,7 @@
         }
         .bulk-action-btn.remove {
             background: #fff;
-            color: #888;
+            color: #626262;
             border: 1px solid #ddd;
         }
         .bulk-action-btn.remove:hover {
@@ -241,7 +241,7 @@
 
     <div class="cart-header">
         <h1>Your Studio Bag</h1>
-        <p style="font-family: var(--art-font); letter-spacing: 2px; text-transform: uppercase; font-size: 0.8rem; color: #888;">Review your selected pieces</p>
+        <p style="font-family: var(--art-font); letter-spacing: 2px; text-transform: uppercase; font-size: 0.8rem; color: #626262;">Review your selected pieces</p>
     </div>
 
     <div class="cart-container">
@@ -252,14 +252,14 @@
             <div id="cart-controls" style="display: none; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 2px solid rgba(0,0,0,0.05); margin-bottom: 20px; background: #fff; border-radius: 12px; border: 1px solid rgba(0,0,0,0.03); flex-wrap: wrap; gap: 10px;">
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <label class="clay-checkbox-container">
-                        <input type="checkbox" id="select-all-checkbox" onchange="toggleSelectAll(this)">
+                        <input type="checkbox" id="select-all-checkbox" aria-label="Select all items" onchange="toggleSelectAll(this)">
                         <span class="clay-checkmark"></span>
                     </label>
                     <span id="select-all-text" style="font-family: var(--art-font); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; color: #555;">Select All</span>
                 </div>
                 
                 <div id="cart-bulk-actions" style="display: flex; align-items: center; gap: 15px;">
-                    <span id="selected-count-text" style="font-family: var(--art-font); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; color: #888; margin-right: 5px;">0 selected</span>
+                    <span id="selected-count-text" style="font-family: var(--art-font); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; color: #626262; margin-right: 5px;">0 selected</span>
                     <button id="bulk-remove-btn" class="bulk-action-btn remove" onclick="bulkRemoveSelected()">Remove Selected</button>
                     <button id="bulk-order-btn" class="bulk-action-btn order" onclick="bulkOrderSelected()">Order Selected</button>
                 </div>
@@ -289,7 +289,7 @@
         const lenis = new Lenis({ duration: 1.2, smooth: true });
         function raf(time) { lenis.raf(time); requestAnimationFrame(raf); } requestAnimationFrame(raf);
 
-        const freeShippingThreshold = 2000;
+        var cartShippingFee = null;
         let cartItems = [];       // legacy-shaped items from API
         let productImageMap = {}; // product_id → image_url
 
@@ -394,7 +394,7 @@
                     var imgSrc = getItemImage(item);
                     var checkboxHtml = 
                         '<label class="clay-checkbox-container">' +
-                        '  <input type="checkbox" class="cart-item-checkbox" data-id="' + item.cartItemId + '" ' + (isSelected ? 'checked' : '') + ' onchange="toggleItemSelection(' + item.cartItemId + ')">' +
+                        '  <input type="checkbox" class="cart-item-checkbox" aria-label="Select item ' + item.cartItemId + '" data-id="' + item.cartItemId + '" ' + (isSelected ? 'checked' : '') + ' onchange="toggleItemSelection(' + item.cartItemId + ')">' +
                         '  <span class="clay-checkmark"></span>' +
                         '</label>';
 
@@ -417,11 +417,11 @@
                         '</div>';
                 });
 
-                var shippingFee = 99;
+                var shippingFee = selectedCount ? cartShippingFee : 0;
                 var total = subtotal + shippingFee;
                 document.getElementById('subtotal-val').innerText = '₹' + subtotal.toLocaleString('en-IN');
-                document.getElementById('shipping-val').innerText = '₹' + shippingFee.toLocaleString('en-IN');
-                document.getElementById('total-val').innerText = '₹' + total.toLocaleString('en-IN');
+                document.getElementById('shipping-val').innerText = shippingFee === null ? 'Check at checkout' : '₹' + shippingFee.toLocaleString('en-IN');
+                document.getElementById('total-val').innerText = shippingFee === null ? 'Pending shipping' : '₹' + total.toLocaleString('en-IN');
 
                 var progressFill = document.getElementById('progress-fill');
                 var progressText = document.getElementById('progress-text');
@@ -431,7 +431,8 @@
                     if (barBg) barBg.style.display = 'none';
                 }
                 if (progressText) {
-                    progressText.innerHTML = '✨ <strong>Flat Pan-India shipping of ₹99</strong> applies to all orders.';
+                    progressText.textContent = cartShippingFee === null ? 'Shipping quote unavailable. Check at checkout.' :
+                        'Flat shipping of INR ' + cartShippingFee.toLocaleString('en-IN') + ' for supported pincodes.';
                 }
 
                 var checkoutBtn = document.querySelector('.checkout-btn');
@@ -567,6 +568,7 @@
         };
 
         (async function init() {
+            cartShippingFee = await window.UdaanAPI.shippingFee().catch(() => null);
             await buildProductImageMap();
             try {
                 cartItems = await window.UdaanAPI.getCartItemsLegacy();

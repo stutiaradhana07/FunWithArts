@@ -1486,7 +1486,7 @@ nav#main-nav.hide { transform: translateY(-100%); }
   text-transform: uppercase;
   letter-spacing: 1.5px;
   color: #fff;
-  background: #c47a5a;
+  background: #974929;
   padding: 0.85rem 2.25rem;
   border-radius: 50px;
   text-decoration: none;
@@ -1946,3 +1946,48 @@ body.drawer-open {
 }
 #root .product-badge.badge-hot { background-color: #84482f !important; }
 #root .whatsapp-btn { background-color: #096b3b !important; }
+
+/* Compact phone layouts and readable controls on warm backgrounds. */
+.legacy-page-shell #bulk-order-btn,
+.legacy-page-shell .quick-add-btn { background-color: #85452e !important; color: white !important; }
+.legacy-page-shell .price,
+.legacy-page-shell .breadcrumbs,
+.legacy-page-shell .breadcrumbs a { color: #674635 !important; }
+@media (max-width: 767px) {
+  .legacy-page-shell :is(.pdp-details, .pdp-gallery, .reviews-layout > *, .questions-layout > *) { min-width: 0; max-width: 100%; }
+  .legacy-page-shell :is(.reviews-layout, .questions-layout) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.legacy-page-shell :is(.breadcrumbs > div, #pdp-price, #scroll-to-reviews, .buy-box > p, .summary-total, .breakdown-label, .review-empty-copy, .question-intro, .checkout-item-price, .item-price) {
+  color: #674635 !important;
+}
+.mobile-drawer-overlay { overflow: hidden; }
+@media (max-width: 767px) {
+  .legacy-page-shell :is(input, .input-group, .checkout-container > *, .checkout-box, .pincode-input) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .legacy-page-shell .checkout-container { grid-template-columns: minmax(0, 1fr); }
+  .legacy-page-shell .pincode-input { width: 0; }
+}
+@media (max-width: 360px) {
+  .legacy-page-shell .checkout-box { padding: 16px; }
+  .legacy-page-shell .input-group { width: 100%; }
+}
+
+#root :is(#pdp-desc, #qa-status-msg, .qa-empty) { color: #594034 !important; }
+@media (max-width: 900px) {
+  #root nav .desktop-links { display: none !important; }
+  #root nav .mobile-hamburger-btn { display: flex !important; }
+}
+@media (max-width: 500px) {
+  #root .site-footer .footer-brand { grid-column: 1 / -1 !important; }
+  #root .site-footer > div { flex-wrap: wrap; gap: 16px !important; }
+  #root .support-split-container > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  #root .checkout-item { flex-wrap: wrap; }
+}
+#root :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid #22639f !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white !important;
+}

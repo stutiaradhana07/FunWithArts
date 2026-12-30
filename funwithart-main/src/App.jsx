@@ -59,6 +59,7 @@ export default function App() {
 
   useEffect(() => {
     const path = location.pathname.replace(/\/+$/, '') || '/';
+    if (path === '/blogs') document.title = 'Pottery Studio Journal | Fun With Art';
     const publicPage = ['/', '/collection', '/about', '/contact', '/studio', '/support', '/blogs', '/legal'].includes(path)
       || /^\/(product|blogs)\/[^/]+$/.test(path);
     const canonical = document.querySelector('link[rel="canonical"]');

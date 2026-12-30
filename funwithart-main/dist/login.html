@@ -59,17 +59,17 @@
 
         /* TOGGLE SWITCH */
         .auth-toggle { display: flex; background: #fafafa; border-radius: 50px; padding: 5px; margin-bottom: 30px; border: 1px solid #eee; position: relative;}
-        .toggle-btn { flex: 1; padding: 12px; background: none; border: none; font-family: var(--art-font); font-weight: bold; text-transform: uppercase; letter-spacing: 1px; font-size: 0.85rem; color: #888; transition: 0.3s; position: relative; z-index: 2; }
+        .toggle-btn { flex: 1; padding: 12px; background: none; border: none; font-family: var(--art-font); font-weight: bold; text-transform: uppercase; letter-spacing: 1px; font-size: 0.85rem; color: #626262; transition: 0.3s; position: relative; z-index: 2; }
         .toggle-btn.active { color: #111; }
         .toggle-slider { position: absolute; top: 5px; left: 5px; width: calc(50% - 5px); height: calc(100% - 10px); background: #fff; border-radius: 50px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); transition: 0.4s cubic-bezier(0.19, 1, 0.22, 1); z-index: 1; }
 
         /* GOOGLE SIGN-IN */
         .auth-divider { display: flex; align-items: center; gap: 12px; margin: 24px 0 20px; }
         .auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: #e5e0dc; }
-        .auth-divider span { font-family: var(--body-font); font-size: 0.8rem; color: #999; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+        .auth-divider span { font-family: var(--body-font); font-size: 0.8rem; color: #626262; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
         .google-btn-container { text-align: center; }
         .google-btn-container #googleSignInDiv { display: flex; justify-content: center; min-height: 48px; }
-        .google-hint { font-family: var(--body-font); font-size: 0.75rem; color: #aaa; margin-top: 10px; }
+        .google-hint { font-family: var(--body-font); font-size: 0.75rem; color: #626262; margin-top: 10px; }
 
         /* FORMS */
         .form-section { display: none; text-align: left; animation: fadeIn 0.5s ease forwards; }
@@ -77,11 +77,11 @@
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
         .input-group { margin-bottom: 20px; display: flex; flex-direction: column; }
-        .input-group label { font-family: var(--art-font); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 2px; color: #888; margin-bottom: 10px; font-weight: bold; }
+        .input-group label { font-family: var(--art-font); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 2px; color: #626262; margin-bottom: 10px; font-weight: bold; }
         .input-group input { padding: 18px; border: 1px solid #eee; border-radius: 15px; font-family: var(--body-font); font-size: 1.05rem; background: #fafafa; outline: none; transition: 0.3s; width: 100%;}
         .input-group input:focus { border-color: var(--accent-color); background: #fff; box-shadow: 0 5px 15px rgba(215, 168, 141, 0.1); }
         
-        .forgot-password { display: block; text-align: right; font-family: var(--body-font); font-size: 0.9rem; color: #888; text-decoration: none; margin-top: -10px; margin-bottom: 25px; transition: 0.3s; }
+        .forgot-password { display: block; text-align: right; font-family: var(--body-font); font-size: 0.9rem; color: #626262; text-decoration: none; margin-top: -10px; margin-bottom: 25px; transition: 0.3s; }
         .forgot-password:hover { color: var(--accent-color); }
 
         .submit-btn { width: 100%; padding: 22px; background: #111; color: #fff; border: none; border-radius: 50px; font-family: var(--art-font); font-weight: bold; text-transform: uppercase; letter-spacing: 2px; transition: 0.3s; font-size: 1rem; box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
@@ -96,14 +96,14 @@
         .auth-actions-row { display: flex; flex-direction: column; gap: 12px; }
         .secondary-btn { display: block; padding: 16px; border-radius: 50px; border: 1px solid #ddd; text-decoration: none; font-family: var(--art-font); text-transform: uppercase; letter-spacing: 2px; font-weight: bold; color: #111; transition: 0.3s; background: #fafafa; }
         .secondary-btn:hover { border-color: #111; }
-        .logout-btn { background: transparent; color: #888; border: none; font-family: var(--body-font); margin-top: 16px; text-decoration: underline; }
+        .logout-btn { background: transparent; color: #626262; border: none; font-family: var(--body-font); margin-top: 16px; text-decoration: underline; }
         #auth-forms-wrap.hidden { display: none; }
 
         /* FULL FOOTER INCLUDED! */
         .site-footer { background: #111; color: #fff; padding: 80px 5% 40px; position: relative; z-index: 5; }
         .footer-grid { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; margin-bottom: 60px; }
         .footer-brand h2 { font-family: var(--header-font); font-size: 2.5rem; font-style: italic; margin-bottom: 15px; }
-        .footer-brand p { font-family: var(--body-font); color: #888; line-height: 1.6; max-width: 300px; }
+        .footer-brand p { font-family: var(--body-font); color: #bcbcbc; line-height: 1.6; max-width: 300px; }
         .footer-col h4 { font-family: var(--art-font); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 25px; color: var(--accent-color); }
         .footer-col ul { list-style: none; }
         .footer-col ul li { margin-bottom: 15px; }
@@ -233,6 +233,7 @@
                     <li><a href="support.html">FAQ</a></li>
                     <li><a href="support.html">Shipping & Returns</a></li>
                     <li><a href="support.html">Contact Us</a></li>
+                    <li><a href="mailto:notifications@funwithartstudio.com" style="color: #ccc; overflow-wrap: anywhere; text-transform: none; text-underline-offset: 3px;">notifications@funwithartstudio.com</a></li>
                 </ul>
             </div>
             <div class="footer-col">
@@ -413,49 +414,8 @@
             }
         };
 
-        // Re-initialise GIS with the overridden callback and render the button.
-        // Works whether the SDK has already loaded (sync) or loads later (async via onGoogleLibraryLoad override).
-        function initGoogleButton() {
-            const clientIdMeta = document.querySelector('meta[name="google-signin-client_id"]');
-            const clientId = (clientIdMeta && clientIdMeta.content) || '';
-            if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') return;
-            if (!window.google?.accounts?.id) return;
-
-            try {
-                google.accounts.id.disableAutoSelect();
-            } catch (e) {
-                console.warn('Failed to call disableAutoSelect:', e);
-            }
-
-            google.accounts.id.initialize({
-                client_id: clientId,
-                callback: window.handleGoogleCredentialResponse,
-                auto_select: false,
-                context: 'signin',
-            });
-            const btnContainer = document.getElementById('googleSignInDiv');
-            if (btnContainer) {
-                google.accounts.id.renderButton(btnContainer, {
-                    theme: 'outline',
-                    size: 'large',
-                    text: 'continue_with',
-                    shape: 'rectangular',
-                    width: Math.min(btnContainer.offsetWidth || 300, 300),
-                });
-            }
-            google.accounts.id.prompt();
-        }
-
-        // If the SDK already loaded (sync), init immediately.
-        // If it loads later (async), onGoogleLibraryLoad in shared.js will call it — but
-        // we override onGoogleLibraryLoad here to also run initGoogleButton.
-        const _prevOnGoogleLibraryLoad = window.onGoogleLibraryLoad;
-        window.onGoogleLibraryLoad = function () {
-            if (typeof _prevOnGoogleLibraryLoad === 'function') _prevOnGoogleLibraryLoad();
-            initGoogleButton();
-        };
-        // Try immediately too (in case it already loaded)
-        initGoogleButton();
+        // The shared callback also runs when GIS loads after this form.
+        window.onGoogleLibraryLoad?.();
         // ── End Google Sign-In override ──
 
         window.UdaanAPI?.updateBadges();

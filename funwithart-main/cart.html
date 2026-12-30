@@ -252,7 +252,7 @@
             <div id="cart-controls" style="display: none; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 2px solid rgba(0,0,0,0.05); margin-bottom: 20px; background: #fff; border-radius: 12px; border: 1px solid rgba(0,0,0,0.03); flex-wrap: wrap; gap: 10px;">
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <label class="clay-checkbox-container">
-                        <input type="checkbox" id="select-all-checkbox" onchange="toggleSelectAll(this)">
+                        <input type="checkbox" id="select-all-checkbox" aria-label="Select all items" onchange="toggleSelectAll(this)">
                         <span class="clay-checkmark"></span>
                     </label>
                     <span id="select-all-text" style="font-family: var(--art-font); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; color: #555;">Select All</span>
@@ -394,7 +394,7 @@
                     var imgSrc = getItemImage(item);
                     var checkboxHtml = 
                         '<label class="clay-checkbox-container">' +
-                        '  <input type="checkbox" class="cart-item-checkbox" data-id="' + item.cartItemId + '" ' + (isSelected ? 'checked' : '') + ' onchange="toggleItemSelection(' + item.cartItemId + ')">' +
+                        '  <input type="checkbox" class="cart-item-checkbox" aria-label="Select item ' + item.cartItemId + '" data-id="' + item.cartItemId + '" ' + (isSelected ? 'checked' : '') + ' onchange="toggleItemSelection(' + item.cartItemId + ')">' +
                         '  <span class="clay-checkmark"></span>' +
                         '</label>';
 

@@ -102,23 +102,29 @@
         <form id="address-form">
             <div class="form-grid">
                 <div class="input-group full">
-                    <label>Full Address / Street</label>
+                    <label for="addr-full">Full Address / Street</label>
                     <input type="text" id="addr-full" required placeholder="House No, Apartment, Landmark">
                 </div>
                 <div class="input-group">
-                    <label>City</label>
+                    <label for="addr-city">City</label>
                     <input type="text" id="addr-city" required placeholder="New Delhi">
                 </div>
                 <div class="input-group">
-                    <label>Pincode</label>
-                    <input type="text" id="addr-pincode" required placeholder="110001">
+                    <label for="addr-pincode">Pincode</label>
+                    <input type="text" id="addr-pincode" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" required placeholder="110001">
                 </div>
                 <div class="input-group full">
-                    <label>Address Label</label>
+                    <label for="addr-label">Address Label</label>
                     <input type="text" id="addr-label" required placeholder="Home, Office, Studio">
                 </div>
             </div>
+            <div class="input-group"><label for="addr-state">State</label>
+                <input type="text" id="addr-state" required maxlength="120" autocomplete="address-level1">
+            </div>
+            <label><input type="checkbox" id="addr-default"> Use as my default address</label>
             <button type="submit" class="save-btn">Add Address</button>
+            <button type="button" id="cancel-edit" hidden>Cancel edit</button>
+            <p id="address-status" role="status"></p>
         </form>
     </div>
 </div>
@@ -127,54 +133,104 @@
 <script src="/api-config.js"></script>
 <script src="shared.js"></script>
 <script>
-    // In-memory data linked to localStorage
-    let addresses = JSON.parse(localStorage.getItem('udaan_addresses_v1')) || [];
-
-    function renderAddresses() {
+    (async function () {
+        const api = window.UdaanAPI;
         const container = document.getElementById('address-items');
-        if (addresses.length === 0) {
-            container.innerHTML = `<p style="color: #bbb; font-style: italic;">No addresses saved yet. Add your first one to get started!</p>`;
+        const form = document.getElementById('address-form');
+        const status = document.getElementById('address-status');
+        const submit = form.querySelector('.save-btn');
+        const cancel = document.getElementById('cancel-edit');
+        const heading = document.querySelector('.address-editor h3');
+        const field = key => document.getElementById('addr-' + key);
+        const fields = ['full', 'city', 'state', 'label', 'pincode'];
+        const owner = api?.getAuth()?.token;
+        if (!owner) {
+            location.replace('/login?next=/addresses');
             return;
         }
-
-        container.innerHTML = addresses.map((addr, index) => `
-            <div class="address-card">
-                <span class="tag">${addr.label}</span>
-                <button class="delete-btn" onclick="deleteAddress(${index})">✕</button>
-                <p><strong>${addr.full}</strong><br>${addr.city} - ${addr.pincode}</p>
-            </div>
-        `).join('');
-    }
-
-    function deleteAddress(index) {
-        addresses.splice(index, 1);
-        saveAndRefresh();
-    }
-
-    function saveAndRefresh() {
-        localStorage.setItem('udaan_addresses_v1', JSON.stringify(addresses));
-        renderAddresses();
-        // Update badges if addresses are linked to a count elsewhere
-        if(window.UdaanAPI) window.UdaanAPI.updateBadges();
-    }
-
-    document.getElementById('address-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        
-        const newAddr = {
-            full: document.getElementById('addr-full').value,
-            city: document.getElementById('addr-city').value,
-            pincode: document.getElementById('addr-pincode').value,
-            label: document.getElementById('addr-label').value
+        function current() {
+            if (!form.isConnected) return false;
+            if (owner === api.getAuth()?.token) return true;
+            container.replaceChildren();
+            form.reset();
+            location.reload();
+            return false;
+        }
+        let editing;
+        function start(address) {
+            form.reset();
+            editing = address?.id;
+            cancel.hidden = !editing;
+            heading.textContent = editing ? 'Edit Address' : 'Add New Address';
+            submit.textContent = editing ? 'Save Changes' : 'Add Address';
+            if (address) {
+                fields.forEach(key => field(key).value = address[key]);
+                field('default').checked = address.is_default;
+                field('full').focus();
+            }
+        }
+        cancel.onclick = () => start();
+        async function load() {
+            if (!current()) return;
+            container.textContent = 'Loading addresses…';
+            try {
+                const entries = await api.fetchAddresses();
+                if (!current()) return;
+                container.textContent = entries.length ? '' : 'No saved addresses yet.';
+                for (const entry of entries) {
+                    const card = document.createElement('div');
+                    card.className = 'address-card';
+                    function add(tag, text, action) {
+                        const node = document.createElement(tag);
+                        node.textContent = text;
+                        if (action) {
+                            node.onclick = action;
+                            node.style.cssText = 'padding:10px;margin:8px 8px 0 0;cursor:pointer';
+                        }
+                        card.append(node);
+                        return node;
+                    }
+                    add('span', entry.label + (entry.is_default ? ' · Default' : '')).className = 'tag';
+                    add('p', [entry.full, entry.city, entry.state, entry.pincode].join(', '));
+                    add('button', 'Edit', () => start(entry));
+                    if (!entry.is_default) add('button', 'Make default', () => change(() => api.saveAddress({is_default:true}, entry.id)));
+                    add('button', 'Delete', () => {
+                        if (confirm('Delete this saved address?')) change(() => api.deleteAddress(entry.id));
+                    });
+                    container.append(card);
+                }
+            } catch {
+                container.textContent = 'Could not load addresses. ';
+                const retry = document.createElement('button');
+                retry.textContent = 'Retry';
+                retry.onclick = load;
+                container.append(retry);
+            }
+        }
+        async function change(action) {
+            if (!current() || submit.disabled) return;
+            submit.disabled = true;
+            status.textContent = 'Saving…';
+            try {
+                await action();
+                if (!current()) return;
+                start();
+                status.textContent = 'Addresses updated.';
+                await load();
+            } catch (error) {
+                status.textContent = error.message || 'Could not save. Please retry.';
+            } finally {
+                submit.disabled = false;
+            }
+        }
+        form.onsubmit = event => {
+            event.preventDefault();
+            const data = { is_default: field('default').checked };
+            fields.forEach(key => data[key] = field(key).value.trim());
+            change(() => api.saveAddress(data, editing));
         };
-
-        addresses.push(newAddr);
-        saveAndRefresh();
-        e.target.reset();
-    });
-
-    // Initial load
-    renderAddresses();
+        await load();
+    })();
 </script>
 </body>
 </html>

@@ -30,6 +30,31 @@ class CombinedStockTests(TestCase):
         Order.objects.get(pk=result.json()['id']).save()
         self.assertEqual(len(mail.outbox), 1)
 
+    def test_guest_tracking_and_shipping_mail(self):
+        from django.core import mail
+        data = self._payload(self.product.pk, 1)
+        data.pop('items')
+        order = Order.objects.create(subtotal=100, total_amount=199, **data)
+        mail.outbox.clear()
+        lookup = {'order_id': order.pk, 'contact_email': order.contact_email}
+        url = '/api/orders/lookup/'
+        self.client.post(url, lookup, content_type='application/json')
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [order.contact_email])
+        lookup['code'] = mail.outbox[0].body.splitlines()[-1]
+        result = self.client.post(url, lookup, content_type='application/json')
+        self.assertEqual(result.json(), {'id': order.pk, 'status': order.status})
+        with patch('django.core.signing.time.time', return_value=4102444800):
+            expired = self.client.post(url, lookup, content_type='application/json')
+            self.assertEqual(expired.status_code, 403)
+        with self.captureOnCommitCallbacks(execute=True):
+            order.status = Order.OrderStatus.SHIPPED
+            order.save()
+            order.save()
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[-1].to, [order.contact_email])
+        self.assertIn(f'#{order.pk}', mail.outbox[-1].subject)
+
     def test_cancel_once_and_rollback(self):
         response = self.client.post('/api/orders/', self._payload(self.product.pk, 2), content_type='application/json')
         order = Order.objects.get(pk=response.json()['id'])

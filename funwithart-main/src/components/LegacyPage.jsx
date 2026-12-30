@@ -269,6 +269,23 @@ export default function LegacyPage({ source, title }) {
     const originalRaf = window.requestAnimationFrame;
     const originalCancelRaf = window.cancelAnimationFrame;
 
+    // Keep page scripts usable if the optional smooth-scroll CDN fails.
+    if (!window.Lenis) {
+      window.Lenis = class NativeScroll {
+        on() {}
+        off() {}
+        raf() {}
+        start() {}
+        stop() {}
+        destroy() {}
+        scrollTo(target, options = {}) {
+          const element = typeof target === 'string' ? document.querySelector(target) : target;
+          if (typeof element === 'number') window.scrollTo(0, element);
+          else element?.scrollIntoView?.();
+          options.onComplete?.();
+        }
+      };
+    }
     // Track original Lenis
     if (window.Lenis && !window.__original_lenis__) {
       window.__original_lenis__ = window.Lenis;

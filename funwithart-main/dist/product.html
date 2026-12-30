@@ -610,7 +610,18 @@
 
             setCurrentIndex(matchedProduct);
             localStorage.setItem('udaan_active_product', JSON.stringify(matchedProduct));
+
+            if (routeId !== getRouteProductIdentifier() || !location.pathname.startsWith('/product/')) return;
             renderPage(matchedProduct);
+        }
+
+        function updateProductMetadata({ id, title, price, desc, slug }) {
+            document.title = title + ' | Fun With Art';
+            const description = document.querySelector('meta[name="description"]');
+            if (description) description.content = (desc || title + ' – Handmade ceramics from Fun With Art, New Delhi.').trim().slice(0, 160);
+            const canonical = document.querySelector('link[rel="canonical"]');
+            if (canonical) canonical.href = 'https://www.funwithartstudio.com/product/' + encodeURIComponent(slug || id);
+            window.UdaanAPI.trackItems('view_item', [{ item_id: String(id), item_name: title, price, quantity: 1 }]);
         }
 
         let activeMedia = [];
@@ -625,6 +636,7 @@
         };
 
         function renderPage(productData) {
+            updateProductMetadata(productData);
             document.getElementById('bread-title').innerText = productData.title;
             const isOutOfStock = productData.stock !== undefined && productData.stock <= 0;
             

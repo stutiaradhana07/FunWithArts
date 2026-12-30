@@ -547,6 +547,7 @@
                     <li><a href="/support">FAQ</a></li>
                     <li><a href="/support">Shipping & Returns</a></li>
                     <li><a href="/contact">Contact Us</a></li>
+                    <li><a href="mailto:notifications@funwithartstudio.com" style="color: #ccc; overflow-wrap: anywhere; text-transform: none; text-underline-offset: 3px;">notifications@funwithartstudio.com</a></li>
                 </ul>
             </div>
             <div class="footer-col">
@@ -573,6 +574,14 @@
             }
 
             var auth = window.UdaanAPI.getAuth();
+            var savedAddresses = [];
+            function sameAccount() {
+                if (!root.isConnected) return false;
+                if (window.UdaanAPI.getAuth()?.token === auth?.token) return true;
+                root.replaceChildren();
+                location.reload();
+                return false;
+            }
             var user = auth ? auth.user || {} : {};
 
             // ── Fetch data in parallel ──
@@ -581,7 +590,10 @@
                 window.UdaanAPI.fetchWishlist().catch(function () { return []; }),
                 fetchProfile().catch(function () { return null; }),
                 window.UdaanAPI.fetchMyBookings().catch(function () { return []; }),
+                window.UdaanAPI.fetchAddresses().catch(function () { return null; }),
             ]).then(function (results) {
+                if (!sameAccount()) return;
+                savedAddresses = results[4];
                 var orders = results[0];
                 var wishlist = results[1];
                 var profile = results[2];
@@ -854,31 +866,17 @@
             }
 
             // ── Saved Address ──
-            function renderAddress(profile) {
-    // 1. Check for the addresses we saved in addresses.html
-    const saved = JSON.parse(localStorage.getItem('udaan_addresses_v1')) || [];
-
-    // 2. If we found addresses, build the cards
-    if (saved.length > 0) {
-        return '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; padding: 20px;">' + 
-            saved.map(function(addr) {
-                return '<div style="background: #fff; border: 1px solid #eee; padding: 20px; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">' +
-                    '<span style="font-size: 0.6rem; font-weight: bold; color: #D7A88D; background: #faf2ed; padding: 3px 10px; border-radius: 50px; text-transform: uppercase;">' + addr.label + '</span>' +
-                    '<p style="margin: 12px 0 4px 0; font-family: \'Playfair Display\', serif; font-style: italic; font-size: 1.1rem;">' + addr.full + '</p>' +
-                    '<p style="margin: 0; font-size: 0.85rem; color: #666;">' + addr.city + ' - ' + addr.pincode + '</p>' +
-                '</div>';
-            }).join('') + 
-        '</div>';
-    }
-
-    // 3. Default "Empty" State (House Icon)
-    return '<div style="text-align: center; padding: 60px 20px;">' +
-        '<div style="font-size: 40px; margin-bottom: 15px;">🏠</div>' +
-        '<p style="font-weight: bold; color: #333; margin: 0;">No saved address yet.</p>' +
-        '<p style="font-size: 0.85rem; color: #888; margin-top: 5px;">Your default shipping address will appear here.</p>' +
-        '<button onclick="window.location.href=\'/addresses\'" style="margin-top: 20px; padding: 12px 25px; background: #111; color: #fff; border: none; border-radius: 50px; cursor: pointer; font-size: 0.75rem; font-weight: bold;">ADD ADDRESS</button>' +
-    '</div>';
-}
+            function renderAddress() {
+                var manage = '<a href="/addresses">Manage addresses</a>';
+                if (!savedAddresses) return '<p>Unable to load saved addresses.</p>' + manage;
+                if (!savedAddresses.length) return '<p>No saved addresses yet.</p>' + manage;
+                return savedAddresses.map(function (address) {
+                    var lines = [address.full, address.city, address.state, address.pincode];
+                    return '<div style="padding:16px 0;overflow-wrap:anywhere"><strong>' +
+                        escapeHtml(address.label) + (address.is_default ? ' · Default' : '') +
+                        '</strong><p>' + escapeHtml(lines.join(', ')) + '</p></div>';
+                }).join('') + manage;
+            }
 
             // ── Utility ──
             function escapeHtml(str) {

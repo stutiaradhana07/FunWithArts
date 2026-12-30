@@ -1,15 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-VTEFQG4PX3"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-
-      gtag('config', 'G-VTEFQG4PX3');
-    </script>
+    <meta name="referrer" content="strict-origin" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Fun With Art | Handcrafted in New Delhi</title>
@@ -32,17 +24,18 @@
       href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400;1,600&family=Syne:wght@400;700&family=Lato:wght@300;400;700&family=Inter:wght@400;600;700&family=Outfit:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
+    <script src="/api-config.js"></script>
     <script>
       var rawApiUrl = 'https://funwitharts-production.up.railway.app/api';
-      window.__UDAAN_API_BASE__ = rawApiUrl.startsWith('%') ? 'http://127.0.0.1:8000/api' : rawApiUrl;
+      if (rawApiUrl && !rawApiUrl.startsWith('%')) window.__UDAAN_API_BASE__ = rawApiUrl;
     </script>
     <script src="/shared.js"></script>
     <script src="https://accounts.google.com/gsi/client?onload=onGoogleLibraryLoad" async defer></script>
     <script src="https://cdn.jsdelivr.net/gh/studio-freight/lenis@1.0.29/bundled/lenis.min.js"></script>
-    <script type="module" crossorigin src="/assets/index-BxFPNDb1.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DjJfbS2f.css">
+    <script type="module" crossorigin src="/assets/index-CG5ee_30.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CcCKfLRK.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"></div>
   </body>
 </html>

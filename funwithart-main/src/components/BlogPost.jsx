@@ -99,6 +99,8 @@ export default function BlogPost() {
         const data = await window.UdaanAPI.fetchBlogPost(slug);
         if (!cancelled) {
           setPost(data);
+          document.querySelector('meta[name="description"]').content =
+            (data.excerpt || data.summary || data.title + ' – Fun With Art studio journal').trim().slice(0, 160);
           document.title = `${data.title} | Fun With Art`;
         }
       } catch (err) {

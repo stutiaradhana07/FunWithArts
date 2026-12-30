@@ -136,6 +136,7 @@
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">FAQ</a></li>
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">Shipping & Returns</a></li>
                     <li style="margin-bottom: 15px;"><a href="support.html" style="color: #ccc; text-decoration: none; font-family: var(--body-font); transition: 0.3s;">Contact Us</a></li>
+                    <li style="margin-bottom: 15px;"><a href="mailto:notifications@funwithartstudio.com" style="color: #ccc; overflow-wrap: anywhere; text-transform: none; text-underline-offset: 3px;">notifications@funwithartstudio.com</a></li>
                 </ul>
             </div>
             <div class="footer-col">
@@ -180,9 +181,11 @@
 
             list.innerHTML = items.map(function (item) {
                 var qty = Number(item.qty) || 1;
+                var title = document.createElement('span');
+                title.textContent = item.title;
                 var lineTotal = (Number(item.basePrice) || 0) * qty;
                 return '<div class="order-item">' +
-                    '<span class="order-item-title">' + item.title + ' × ' + qty + '</span>' +
+                    '<span class="order-item-title">' + title.innerHTML + ' × ' + qty + '</span>' +
                     '<span>' + formatCurrency(lineTotal) + '</span>' +
                 '</div>';
             }).join('');
@@ -204,7 +207,7 @@
                 document.getElementById('confirmation-total').innerText = formatCurrency(confirmation.total || 0);
 
                 if (confirmation.customerName) {
-                    document.getElementById('confirmation-message').innerText = 'Thank you, ' + confirmation.customerName + '. Your order has been received and a confirmation has been sent to ' + (confirmation.email || 'your inbox') + '.';
+                    document.getElementById('confirmation-message').innerText = 'Thank you, ' + confirmation.customerName + '. Your order has been received. Check for a confirmation at ' + (confirmation.email || 'your inbox') + '.';
                 }
 
                 renderOrderItems(confirmation.items);
