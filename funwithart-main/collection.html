@@ -79,7 +79,7 @@
         .breadcrumbs a:hover { color: var(--accent-color); }
         .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px;}
         .filter-bar { display: flex; gap: 30px; font-family: var(--art-font); text-transform: uppercase; letter-spacing: 2px; font-size: 0.8rem; }
-        .filter-btn { background: none; border: none; color: #888; padding-bottom: 5px; border-bottom: 1px solid transparent; transition: 0.3s; outline: none; font-weight: bold;}
+        .filter-btn { background: none; border: none; color: #626262; padding-bottom: 5px; border-bottom: 1px solid transparent; transition: 0.3s; outline: none; font-weight: bold;}
         .filter-btn:hover, .filter-btn.active { color: var(--primary-color); border-color: var(--primary-color); }
         .sort-select { background: transparent; border: none; border-bottom: 1px solid var(--primary-color); font-family: var(--art-font); font-size: 0.8rem; text-transform: uppercase; padding-bottom: 5px; outline: none; color: var(--primary-color); transition: color 1.5s ease, border-color 1.5s ease;}
 
@@ -137,8 +137,8 @@
         .star-icon--full { fill: #E8A317; color: #E8A317; }
         .star-icon--half { fill: none; color: #E8A317; }
         .star-icon--empty { fill: none; color: #D4C5B2; stroke: #D4C5B2; stroke-width: 0.5px; }
-        .star-rating--empty { font-family: var(--body-font); font-size: 0.75rem; color: #999; font-style: italic; }
-        .review-count-text { font-family: var(--body-font); font-size: 0.8rem; color: #888; margin-left: 2px; }
+        .star-rating--empty { font-family: var(--body-font); font-size: 0.75rem; color: #626262; font-style: italic; }
+        .review-count-text { font-family: var(--body-font); font-size: 0.8rem; color: #626262; margin-left: 2px; }
 
         .product-badge { position: absolute; top: 20px; left: 20px; color: #fff; padding: 6px 14px; font-size: 0.65rem; font-family: var(--body-font); font-weight: bold; text-transform: uppercase; letter-spacing: 2px; border-radius: 30px; z-index: 10; pointer-events: none; display: flex; align-items: center; gap: 6px; }
         .badge-new { background: var(--primary-color); color: var(--bg-color); }
@@ -155,7 +155,7 @@
         .news-btn:hover { color: #111; }
         .real-footer { background: #111; color: #fff; padding: 80px 5% 40px; display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 50px; font-family: var(--body-font); position: relative; z-index: 5; }
         .footer-brand h3 { font-family: var(--header-font); font-size: 2.5rem; font-style: italic; margin-bottom: 15px; }
-        .footer-brand p { color: #888; font-size: 0.95rem; line-height: 1.6; max-width: 320px; }
+        .footer-brand p { color: #bcbcbc; font-size: 0.95rem; line-height: 1.6; max-width: 320px; }
         .footer-col h4 { font-family: var(--art-font); text-transform: uppercase; letter-spacing: 2px; font-size: 0.9rem; margin-bottom: 25px; color: var(--accent-color); font-weight: bold; }
         .footer-col ul { list-style: none; padding: 0; margin: 0; }
         .footer-col ul li { margin-bottom: 15px; }
@@ -205,7 +205,7 @@
             font-size: 0.75rem;
             letter-spacing: 1px;
             text-transform: uppercase;
-            color: #888;
+            color: #626262;
             text-decoration: none;
             font-weight: 700;
             padding: 8px 16px;
@@ -302,7 +302,7 @@
                 <button class="filter-btn" data-filter="vases">Vases</button>
                 <button class="filter-btn" data-filter="pots">Pots</button>
             </div>
-            <select class="sort-select" id="sort-dropdown">
+            <select class="sort-select" id="sort-dropdown" aria-label="Sort products">
                 <option value="default">Sort: Newest</option>
                 <option value="low-high">Price: Low to High</option>
                 <option value="high-low">Price: High to Low</option>
@@ -424,10 +424,10 @@
             grid.innerHTML = '';
             if (data.length === 0) {
                 grid.innerHTML = `
-                    <div style="grid-column: 1 / -1; text-align: center; padding: 80px 0; font-family: var(--header-font); font-style: italic; color: #888;">
+                    <div style="grid-column: 1 / -1; text-align: center; padding: 80px 0; font-family: var(--header-font); font-style: italic; color: #626262;">
                         <span style="font-size: 3rem; display: block; margin-bottom: 20px;">🏺</span>
                         <p style="font-size: 1.5rem; margin-bottom: 10px;">The Archive is currently resting.</p>
-                        <p style="font-family: var(--body-font); font-style: normal; font-size: 0.95rem; color: #aaa;">We are crafting new pieces in the studio. Check back soon!</p>
+                        <p style="font-family: var(--body-font); font-style: normal; font-size: 0.95rem; color: #626262;">We are crafting new pieces in the studio. Check back soon!</p>
                     </div>
                 `;
                 attachEventListeners();

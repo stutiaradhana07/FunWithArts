@@ -894,7 +894,7 @@ nav#main-nav.hide { transform: translateY(-100%); }
 .blog-card__date {
   font-family: 'Lato', sans-serif;
   font-size: 0.7rem;
-  color: #a08c7e;
+  color: #715e50;
   margin: 0;
 }
 
@@ -1276,7 +1276,7 @@ nav#main-nav.hide { transform: translateY(-100%); }
 .blog-footer p {
   font-family: 'Lato', sans-serif;
   font-size: 0.8rem;
-  color: #a08c7e;
+  color: #715e50;
   margin: 0;
   letter-spacing: 0.5px;
 }
@@ -1931,3 +1931,10 @@ body.drawer-open {
   }
 }
 
+
+#root :focus-visible {
+  outline: 3px solid #174c88 !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white !important;
+}
+#root nav .logo-fusion .hindi-char { color: #905239 !important; }
