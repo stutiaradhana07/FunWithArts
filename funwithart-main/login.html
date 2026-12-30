@@ -414,49 +414,8 @@
             }
         };
 
-        // Re-initialise GIS with the overridden callback and render the button.
-        // Works whether the SDK has already loaded (sync) or loads later (async via onGoogleLibraryLoad override).
-        function initGoogleButton() {
-            const clientIdMeta = document.querySelector('meta[name="google-signin-client_id"]');
-            const clientId = (clientIdMeta && clientIdMeta.content) || '';
-            if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') return;
-            if (!window.google?.accounts?.id) return;
-
-            try {
-                google.accounts.id.disableAutoSelect();
-            } catch (e) {
-                console.warn('Failed to call disableAutoSelect:', e);
-            }
-
-            google.accounts.id.initialize({
-                client_id: clientId,
-                callback: window.handleGoogleCredentialResponse,
-                auto_select: false,
-                context: 'signin',
-            });
-            const btnContainer = document.getElementById('googleSignInDiv');
-            if (btnContainer) {
-                google.accounts.id.renderButton(btnContainer, {
-                    theme: 'outline',
-                    size: 'large',
-                    text: 'continue_with',
-                    shape: 'rectangular',
-                    width: Math.min(btnContainer.offsetWidth || 300, 300),
-                });
-            }
-            google.accounts.id.prompt();
-        }
-
-        // If the SDK already loaded (sync), init immediately.
-        // If it loads later (async), onGoogleLibraryLoad in shared.js will call it — but
-        // we override onGoogleLibraryLoad here to also run initGoogleButton.
-        const _prevOnGoogleLibraryLoad = window.onGoogleLibraryLoad;
-        window.onGoogleLibraryLoad = function () {
-            if (typeof _prevOnGoogleLibraryLoad === 'function') _prevOnGoogleLibraryLoad();
-            initGoogleButton();
-        };
-        // Try immediately too (in case it already loaded)
-        initGoogleButton();
+        // The shared callback also runs when GIS loads after this form.
+        window.onGoogleLibraryLoad?.();
         // ── End Google Sign-In override ──
 
         window.UdaanAPI?.updateBadges();

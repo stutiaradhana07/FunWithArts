@@ -1278,30 +1278,21 @@ window.addEventListener('load', updateNavLinks);
     const clientIdMeta = document.querySelector('meta[name="google-signin-client_id"]');
     const clientId = (clientIdMeta && clientIdMeta.content) || 'YOUR_GOOGLE_CLIENT_ID';
 
-    if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') {
-      console.warn(
-        'Google Sign-In client ID not configured. ' +
-        'Add <meta name="google-signin-client_id" content="..."> or set GOOGLE_CLIENT_ID.'
-      );
+    const sdk = window.google?.accounts?.id;
+    if (!sdk || !clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') return;
+
+    // GIS and the React route can finish in either order.
+    if (!window.fwaGoogleInitialized) {
+      sdk.initialize({
+        client_id: clientId,
+        callback: response => window.handleGoogleCredentialResponse(response),
+        auto_select: false,
+        context: 'signin',
+      });
+      window.fwaGoogleInitialized = true;
     }
-
-    if (window.google?.accounts?.id) {
-      try {
-        google.accounts.id.disableAutoSelect();
-      } catch (e) {
-        console.warn('Failed to call disableAutoSelect:', e);
-      }
-    }
-
-    google.accounts.id.initialize({
-      client_id: clientId,
-      callback: window.handleGoogleCredentialResponse,
-      auto_select: false,
-      context: 'signin',
-    });
-
     const btnContainer = document.getElementById('googleSignInDiv');
-    if (btnContainer) {
+    if (btnContainer && !btnContainer.dataset.googleRendered) {
       google.accounts.id.renderButton(btnContainer, {
         theme: 'outline',
         size: 'large',
@@ -1309,10 +1300,12 @@ window.addEventListener('load', updateNavLinks);
         shape: 'rectangular',
         width: btnContainer.offsetWidth > 300 ? 300 : btnContainer.offsetWidth,
       });
+      btnContainer.dataset.googleRendered = 'true';
     }
-
-    // Non-blocking One Tap prompt (appears top-right)
-    google.accounts.id.prompt();
+    if (!window.fwaGooglePrompted && !window.UdaanAPI?.isLoggedIn()) {
+      window.fwaGooglePrompted = true;
+      sdk.prompt();
+    }
   };
 
   // ── End Google Sign-In ──────────────────────────────────────────────────
