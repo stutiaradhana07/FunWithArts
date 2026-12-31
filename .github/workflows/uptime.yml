@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
+    inputs:
+      test_alerts:
+        description: Send a labeled test failure and recovery
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -14,15 +19,69 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    outputs:
+      notice: ${{ steps.check.outputs.notice }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
             .github/monitor
           sparse-checkout-cone-mode: false
       - name: Check storefront and database, then run maintenance
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
           STORE_JOB_KEY: ${{ secrets.STORE_JOB_KEY }}
         run: python3 -u .github/monitor/uptime.py
+  alert:
+    needs: monitor
+    if: always() && github.ref == 'refs/heads/main' && (needs.monitor.outputs.notice != '' || inputs.test_alerts)
+    runs-on: ubuntu-latest
+    permissions: {}
+    environment: store-alerts
+    timeout-minutes: 3
+    steps:
+      - name: Send fixed incident notices directly through Zoho
+        env:
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          ZOHO_ACCOUNT_ID: ${{ secrets.ZOHO_ACCOUNT_ID }}
+          NOTICE: ${{ needs.monitor.outputs.notice }}
+          TEST_ALERTS: ${{ inputs.test_alerts }}
+        shell: python
+        run: |
+          import json, os, urllib.request as http
+          from urllib.parse import urlencode
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          def post(url, data, headers):
+              request = http.Request(url, data, headers)
+              with http.build_opener(NoRedirect, http.ProxyHandler({})).open(request, timeout=20) as response:
+                  return json.load(response)
+          env = os.environ
+          fields = {key: env['ZOHO_'+key.upper()] for key in ('client_id','client_secret','refresh_token')}
+          fields['grant_type'] = 'refresh_token'
+          token = post('https://accounts.zoho.com/oauth/v2/token', urlencode(fields).encode(), {})['access_token']
+          account = env['ZOHO_ACCOUNT_ID']
+          if not account.isdigit():
+              raise ValueError('Invalid account')
+          labels = [env['NOTICE']] if env['NOTICE'] in ('Failure','Recovered') else []
+          if env['TEST_ALERTS'] == 'true':
+              labels.extend(['[TEST] Failure','[TEST] Recovered'])
+          for label in labels:
+              message = 'Store checks failed.' if label == 'Failure' else 'Store checks passed again.'
+              if label.startswith('[TEST]'):
+                  message = 'Simulated alert only. No outage was triggered.'
+              link = 'https://github.com/stutiaradhana07/FunWithArts/actions/runs/'+env['GITHUB_RUN_ID']
+              body = {'subject':'Fun With Art monitoring - '+label, 'mailFormat':'plaintext',
+                      'fromAddress':'notifications@funwithartstudio.com','toAddress':env['ALERT_TO'],
+                      'content':message+'\n'+link}
+              result = post('https://mail.zoho.com/api/accounts/'+account+'/messages',json.dumps(body).encode(),
+                            {'Content-Type':'application/json','Authorization':'Zoho-oauthtoken '+token})
+              if str(result.get('status',{}).get('code')) not in ('200','201'):
+                  raise RuntimeError('Zoho rejected alert')
+              print(label,'accepted')

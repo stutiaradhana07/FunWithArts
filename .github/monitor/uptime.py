@@ -98,16 +98,10 @@ def main():
         print("Monitoring state:", notice)
         detail = ", ".join(failures) if failures else "All store checks passed."
         print(detail)
-        notify(notice, detail)
+
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print("notice="+notice, file=output)
     return int(bool(failures))
-
-
-def notify(notice, detail):
-    key = os.environ["STORE_JOB_KEY"]
-    response = fetch(API+"store-checks/", b"", {
-        "Authorization": "Bearer "+key, "X-Store-Notice": notice}, 45)
-    if json.loads(response)["status"] != "ok":
-        raise RuntimeError("Notification failed")
 
 
 if __name__ == "__main__":

@@ -45,17 +45,3 @@ class StoreJobsTests(SimpleTestCase):
                 raise CommandError()
         run.side_effect = report
         self.assertTrue(self.client.post(path, **auth).json()['deferred'])
-
-    @patch.dict('os.environ', STORE_JOB_KEY='x' * 48, STORE_ALERT_TO='owner@example.invalid')
-    @patch('notifications.scheduler.call_command')
-    @patch('django.core.mail.send_mail', return_value=1)
-    def test_alerts(self, send, commands):
-        path = '/api/store-checks/'
-        auth = {'HTTP_AUTHORIZATION': 'Bearer ' + 'x' * 48}
-        self.assertEqual(self.client.post(path, HTTP_X_STORE_NOTICE='Failure').status_code, 404)
-        self.assertEqual(self.client.post(path, HTTP_X_STORE_NOTICE='Other', **auth).status_code, 400)
-        send.assert_not_called()
-        for label in ('Failure', 'Recovered', 'TestFailure', 'TestRecovered'):
-            self.assertEqual(self.client.post(path, HTTP_X_STORE_NOTICE=label, **auth).status_code, 200)
-            self.assertEqual(send.call_args.args[3], ['owner@example.invalid'])
-        commands.assert_not_called()
