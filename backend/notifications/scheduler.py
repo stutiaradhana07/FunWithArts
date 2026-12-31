@@ -18,6 +18,9 @@ def scheduled_checks(request):
     supplied = request.headers.get('Authorization', '').encode()
     if len(key) < 40 or not secrets.compare_digest(supplied, ('Bearer ' + key).encode()):
         return HttpResponse(status=404)
+    notice = request.headers.get("X-Store-Notice")
+    if notice is not None:
+        return monitoring_notice(notice)
     call_command('process_email_retries', stdout=StringIO())
     call_command('cleanup_guest_carts', dry_run=True, stdout=StringIO())
     output = StringIO()
@@ -34,3 +37,27 @@ def scheduled_checks(request):
             raise
         return JsonResponse({'status': 'ok', 'deferred': True})
     return JsonResponse({'status': 'ok', 'deferred': False})
+
+
+def monitoring_notice(notice):
+    from django.conf import settings
+    from django.core.mail import send_mail
+
+    messages = {
+        "Failure": "A store check failed. Review the latest GitHub Actions run.",
+        "Recovered": "Store checks passed again. Review any deferred maintenance warnings.",
+        "TestFailure": "Simulated failure for alert testing. No outage was triggered.",
+        "TestRecovered": "Simulated recovery. The alert test is complete.",
+    }
+    if notice not in messages:
+        return HttpResponse(status=400)
+    recipient = os.getenv("STORE_ALERT_TO", "").strip()
+    if not recipient:
+        return HttpResponse(status=503)
+    label = notice.replace("Test", "[TEST] ")
+    sent = send_mail(
+        f"Fun With Art monitoring - {label}",
+        messages[notice] + "\nhttps://github.com/stutiaradhana07/FunWithArts/actions/workflows/uptime.yml",
+        settings.DEFAULT_FROM_EMAIL, [recipient],
+    )
+    return JsonResponse({"status": "ok" if sent else "failed"}, status=200 if sent else 503)

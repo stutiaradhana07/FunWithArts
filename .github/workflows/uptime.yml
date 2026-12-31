@@ -3,44 +3,26 @@ on:
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
-permissions: {}
-concurrency: store-uptime
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: store-uptime
+  cancel-in-progress: false
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    steps:
-      - name: Verify storefront, crawl files and Django
-        run: |
-          set -euo pipefail
-          fetch() {
-            curl --fail --silent --show-error --retry 2 --max-time 25 "$1" -o "$2"
-          }
-          fetch https://www.funwithartstudio.com/ home
-          grep -q 'id="root"' home
-          fetch https://www.funwithartstudio.com/robots.txt robots
-          grep -q '^Sitemap: https://www.funwithartstudio.com/sitemap.xml' robots
-          fetch https://www.funwithartstudio.com/sitemap.xml sitemap
-          grep -q '<urlset ' sitemap
-          fetch https://funwitharts-production.up.railway.app/api/health/ health
-          jq -e '.status == "ok"' health
-          fetch https://funwitharts-production.up.railway.app/api/products/categories/ categories
-          jq -e 'type == "array" or type == "object"' categories
-  maintenance:
+  monitor:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 12
     steps:
-      - name: Retry due emails and check store exceptions
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/monitor
+          sparse-checkout-cone-mode: false
+      - name: Check storefront and database, then run maintenance
         env:
+          GH_TOKEN: ${{ github.token }}
           STORE_JOB_KEY: ${{ secrets.STORE_JOB_KEY }}
-        run: |
-          set -euo pipefail
-          test -n "$STORE_JOB_KEY"
-          curl --silent --show-error --fail --max-time 120 -X POST \
-            -H "Authorization: Bearer $STORE_JOB_KEY" \
-            https://funwitharts-production.up.railway.app/api/store-checks/ -o result
-          jq -e '.status == "ok"' result
-          if jq -e '.deferred' result; then
-            echo "::warning::Guest carts or workshop bookings await manual review"
-          fi
+        run: python3 -u .github/monitor/uptime.py
