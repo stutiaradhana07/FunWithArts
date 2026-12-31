@@ -28,7 +28,8 @@ def scheduled_checks(request):
         counts = dict(line.split('=', 1) for line in output.getvalue().splitlines())
         deferred = ('overdue_carts', 'overdue_workshops')
         urgent = ('negative_stock', 'late_retries', 'stuck_mail', 'failed_mail_24h')
-        if any(int(counts.get(k, '1')) for k in urgent):
+        if (any(int(counts.get(k, '1')) for k in urgent)
+                or any(int(counts.get(k, '0')) for k in ('invalid_capacity', 'orphan_retries'))):
             return JsonResponse({'status': 'review'}, status=503)
         if not any(int(counts.get(k, '0')) for k in deferred):
             raise

@@ -486,7 +486,9 @@ class ExchangeAPITests(TestCase):
             unboxing_video=self.video_file,
         )
         mock_rzp = MagicMock()
-        mock_rzp.utility.verify_payment_signature.return_value = True
+        mock_rzp.utility.verify_payment_signature.return_value = None
+        mock_rzp.payment.fetch.return_value = dict(id='pay_test_999', order_id='order_exc_test_123',
+            status='captured', captured=True, amount=100000, currency='INR')
         mock_client.return_value = mock_rzp
 
         payload = {
@@ -494,6 +496,11 @@ class ExchangeAPITests(TestCase):
             'razorpay_payment_id': 'pay_test_999',
             'razorpay_signature': 'sig_test_valid',
         }
+        mismatch = self.client.post(
+            f'/api/exchanges/{exchange.id}/verify-payment/',
+            dict(payload, razorpay_order_id='another'), content_type='application/json', **self.auth_headers)
+        self.assertEqual(mismatch.status_code, 409)
+        mock_rzp.payment.fetch.assert_not_called()
         response = self.client.post(
             f'/api/exchanges/{exchange.id}/verify-payment/',
             payload,

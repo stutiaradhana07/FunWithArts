@@ -36,8 +36,6 @@ class PaymentCreateSerializer(serializers.Serializer):
         
         try:
             order = Order.objects.get(id=value)
-            if hasattr(order, 'payment'):
-                raise serializers.ValidationError("Payment already initiated for this order")
             return value
         except Order.DoesNotExist:
             raise serializers.ValidationError("Invalid order ID")
@@ -87,10 +85,6 @@ class RefundCreateSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True)
     
     def validate_payment_id(self, value):
-        try:
-            payment = Payment.objects.get(id=value)
-            if payment.status != Payment.PaymentStatus.CAPTURED:
-                raise serializers.ValidationError("Payment must be captured before refund")
-            return value
-        except Payment.DoesNotExist:
-            raise serializers.ValidationError("Invalid payment ID")
+        if not Payment.objects.filter(pk=value).exists():
+            raise serializers.ValidationError('Invalid payment ID')
+        return value

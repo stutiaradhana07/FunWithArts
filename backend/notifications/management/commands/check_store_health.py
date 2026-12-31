@@ -7,7 +7,8 @@ from django.utils import timezone
 from cart.models import Cart
 from notifications.models import EmailDeliveryTracking, EmailRetryQueue
 from products.models import Product
-from workshops.models import Booking
+from workshops.models import Booking, Workshop
+from django.db.models import F, Q
 from workshops.views import PENDING_BOOKING_EXPIRY_MINUTES
 
 
@@ -27,6 +28,11 @@ class Command(BaseCommand):
             'stuck_mail': EmailDeliveryTracking.objects.filter(
                 status='pending', created_at__lt=now - timedelta(minutes=15)).count(),
             'overdue_carts': Cart.objects.filter(user__isnull=True, expires_at__lt=now - timedelta(days=1)).count(),
+            'invalid_capacity': Workshop.objects.filter(
+                Q(available_slots__lt=0) | Q(available_slots__gt=F('total_slots'))).count(),
+            'orphan_retries': EmailDeliveryTracking.objects.filter(
+                status='retry', updated_at__lt=now - timedelta(minutes=15)
+            ).exclude(retry_queue__is_processed=False).count(),
             'negative_stock': Product.objects.filter(stock__lt=0).count(),
             'overdue_workshops': Booking.objects.filter(
                 workshop__is_active=True, payment_status=Booking.PaymentStatus.PENDING,

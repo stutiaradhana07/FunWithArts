@@ -1,6 +1,7 @@
 {
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/catalog-sitemap.xml", "destination": "https://funwitharts-production.up.railway.app/api/catalog-sitemap.xml" },
     { "source": "/about", "destination": "/index.html" },
     { "source": "/account", "destination": "/index.html" },
     { "source": "/addresses", "destination": "/index.html" },

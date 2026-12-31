@@ -1,3 +1,4 @@
+from django.views.decorators.cache import never_cache
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -17,6 +18,7 @@ class AddressSerializer(serializers.ModelSerializer):
         fields = ['id', 'label', 'full', 'city', 'state', 'pincode', 'is_default']
 
 
+@never_cache
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def addresses(request):
@@ -25,6 +27,7 @@ def addresses(request):
     return change_address(request)
 
 
+@never_cache
 @api_view(['PATCH', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def address_detail(request, pk):

@@ -87,7 +87,7 @@ option, current price, stock, quantity, and `added_at`.
 
 | Method | Route | Behavior |
 |---|---|---|
-| POST | `/api/orders/` | Create an order (guest or signed-in checkout) |
+| POST | `/api/orders/` | Create an order (sign-in required, anonymous POST returns 401) |
 | GET | `/api/orders/` | Signed-in user's paginated order history (10 per page) |
 | GET | `/api/orders/{id}/` | Signed-in owner or staff views order detail |
 | GET | `/api/orders/lookup/?contact_email={email}&order_id={id}` | Guest order lookup |
@@ -180,3 +180,9 @@ Post lists omit full `content`; detail includes it. Newsletter POST accepts
 
 Order payment creation, verification, payment detail, refunds, and Razorpay
 webhooks are described in [PAYMENT_INTEGRATION.md](./PAYMENT_INTEGRATION.md).
+
+## Enquiries and checkout
+
+POST /api/contact/ accepts first_name, last_name, email, message and a per-submission UUID key. Reuse that key with the same fields on retries. HTTP 202 means queued. A changed message with the same key returns 409. Five attempts per IP per hour per cache scope. The fixed recipient is notifications@funwithartstudio.com.
+
+Guests can browse and maintain carts. POST /api/orders/ requires authentication for all payment methods. Supply checkout_key for retry protection. Existing guest tracking remains available. See payments/OPERATIONS.md.

@@ -1991,3 +1991,15 @@ body.drawer-open {
   outline-offset: 3px;
   box-shadow: 0 0 0 3px white !important;
 }
+
+.page-recovery { max-width: 36rem; margin: 12vh auto; padding: 2rem; color: #382820; }
+.page-recovery button { margin-top: 1rem; background: #533629; color: white; padding: .8rem 1.6rem; border-radius: 2rem; }
+#root #contact-result { color: #49372d; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  #root .contact-form-section { padding: 24px 18px; min-width: 0; }
+  #root .contact-form-section .input-row { display: flex; flex-direction: column; gap: 16px; }
+  #root .contact-form-section :is(input,textarea) { font-size: 16px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root *, #root *::before, #root *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}

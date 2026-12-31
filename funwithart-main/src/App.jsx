@@ -59,6 +59,7 @@ export default function App() {
 
   useEffect(() => {
     const path = location.pathname.replace(/\/+$/, '') || '/';
+    if (!['/', '/collection', '/about'].includes(path)) document.getElementById('fwa-welcome-gift-close')?.click();
     if (path === '/blogs') document.title = 'Pottery Studio Journal | Fun With Art';
     const publicPage = ['/', '/collection', '/about', '/contact', '/studio', '/support', '/blogs', '/legal'].includes(path)
       || /^\/(product|blogs)\/[^/]+$/.test(path);
@@ -72,6 +73,8 @@ export default function App() {
     }
     robots.content = publicPage ? 'index,follow' : 'noindex,nofollow';
     const descriptions = {
+      '/': 'Discover handmade pottery, ceramic tableware and art workshops at Fun With Art in New Delhi.',
+      '/legal': 'Read the Fun With Art terms, privacy policy and shopping policies.',
       '/collection': 'Browse handmade ceramics and pottery from the Fun With Art studio in New Delhi.',
       '/studio': 'Explore pottery workshops, studio experiences and art classes in New Delhi.',
       '/contact': 'Contact Fun With Art about an order, workshop or handmade ceramic piece.',

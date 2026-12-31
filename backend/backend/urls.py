@@ -7,6 +7,8 @@ from rest_framework.response import Response
 from blogs.views import newsletter_subscribe
 from orders.views import delivery_check
 from products.views import product_search
+from .catalog_sitemap import catalog_sitemap
+from notifications.contact import contact
 from notifications.scheduler import scheduled_checks
 
 
@@ -137,6 +139,8 @@ def api_home(request):
 
 
 urlpatterns = [
+    path('api/catalog-sitemap.xml', catalog_sitemap),
+    path('api/contact/', contact),
     path('', api_home),
     path('admin/', admin.site.urls),
 

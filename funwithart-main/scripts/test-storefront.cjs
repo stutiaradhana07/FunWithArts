@@ -48,7 +48,50 @@ function receipt() {
   assert.deepEqual([result.subtotal, result.shipping, result.total], [300, 45, 345]);
 }
 
-history().then(() => {
+async function checkoutRetry() {
+  const source = read('shared.js');
+  const code = source.slice(source.indexOf('async function submitOrder'), source.indexOf('const cartNoticeKey'));
+  const storage = new Map();
+  const keys = [];
+  const submit = vm.runInNewContext(code + ';submitOrder', {
+    isLoggedIn: () => true, TextEncoder, crypto: require('node:crypto').webcrypto,
+    sessionStorage: { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) },
+    request: async (_, options) => {
+      keys.push(JSON.parse(options.body).checkout_key);
+      if (keys.length === 1) throw Error('timeout');
+      return { id: 12, status: 'pending' };
+    },
+  });
+  await assert.rejects(submit({ quantity: 1 }), /timeout/);
+  await submit({ quantity: 1 });
+  await submit({ quantity: 2 });
+  assert.ok(keys[0]);
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[1], keys[2]);
+}
+
+async function sessionSafety() {
+  const source = read('shared.js');
+  let token = 'test-user';
+  let respond;
+  const request = vm.runInNewContext(source.slice(source.indexOf('async function request('),
+    source.indexOf('async function healthCheck(')) + ';request', {
+      apiBase: '/api', getAuth: () => ({ token }), isLoggedIn: () => true,
+      setAuth: next => { token = next; }, getAuthHeaders: () => ({}),
+      AbortController, setTimeout, clearTimeout,
+      fetch: () => new Promise(resolve => { respond = resolve; }),
+    });
+  const pending = request('/auth/addresses/');
+  token = 'other-user';
+  respond({status:200, ok:true, json:async () => [{label:'Private'}]});
+  await assert.rejects(pending, /Account changed/);
+  const expired = request('/auth/addresses/');
+  respond({status:401, ok:false, json:async () => ({})});
+  await assert.rejects(expired, /session expired/);
+  assert.equal(token, null);
+}
+
+history().then(sessionSafety).then(checkoutRetry).then(() => {
   receipt();
-  console.log('Order history retry, pagination and receipt totals passed');
+  console.log('Session expiry, account switching, checkout timeout retry, order history retry, pagination and receipt totals passed');
 }).catch(error => { console.error(error); process.exitCode = 1; });

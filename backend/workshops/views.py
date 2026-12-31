@@ -1,3 +1,4 @@
+from payments.settlement import issue, settle, verify_capture
 import hmac
 import hashlib
 import json
@@ -62,12 +63,12 @@ def _get_razorpay_client():
 def _release_expired_pending_bookings(workshop):
     """Release slots held by pending bookings older than the expiry window."""
     cutoff = timezone.now() - timedelta(minutes=PENDING_BOOKING_EXPIRY_MINUTES)
-    expired = Booking.objects.filter(
+    expired = Booking.objects.select_for_update().filter(razorpay_order_id='',
         workshop=workshop,
         payment_status=Booking.PaymentStatus.PENDING,
         booking_date__lt=cutoff,
     )
-    count = expired.count()
+    count = len(expired)
     if count:
         total_seats = sum(b.seats for b in expired)
         expired.update(payment_status=Booking.PaymentStatus.FAILED)
@@ -102,7 +103,6 @@ def initiate_workshop_payment(request):
             # Lock the workshop row to prevent race conditions
             workshop = Workshop.objects.select_for_update().get(pk=workshop.pk)
 
-            _release_expired_pending_bookings(workshop)
 
             if seats > workshop.available_slots:
                 return Response(
@@ -175,7 +175,7 @@ def initiate_workshop_payment(request):
         booking.payment_status = Booking.PaymentStatus.FAILED
         booking.save(update_fields=['payment_status'])
         return Response(
-            {'error': f'Payment gateway error: {str(e)}'},
+            {'error': 'Payment gateway unavailable'},
             status=status.HTTP_502_BAD_GATEWAY,
         )
 
@@ -227,12 +227,6 @@ def verify_workshop_payment(request):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    if booking.payment_status == Booking.PaymentStatus.CONFIRMED:
-        return Response({
-            'message': 'Payment already confirmed.',
-            'booking': BookingSerializer(booking).data,
-        })
-
     # Verify signature with Razorpay
     client = _get_razorpay_client()
     try:
@@ -247,14 +241,9 @@ def verify_workshop_payment(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Mark booking confirmed — slots already deducted at initiation
-    booking.razorpay_payment_id = razorpay_payment_id
-    booking.razorpay_signature = razorpay_signature
-    booking.payment_status = Booking.PaymentStatus.CONFIRMED
-    booking.save(update_fields=[
-        'razorpay_payment_id', 'razorpay_signature', 'payment_status', 'updated_at',
-    ])
-
+    if not verify_capture(client, razorpay_order_id, razorpay_payment_id, razorpay_signature):
+        return Response({'error': 'Payment requires review'}, status=409)
+    booking.refresh_from_db()
     return Response({
         'message': 'Payment verified — booking confirmed!',
         'booking': BookingSerializer(booking).data,
@@ -310,7 +299,7 @@ def workshop_razorpay_webhook(request):
         # payment.authorized, refund.*, etc. are handled elsewhere or ignored
     except Exception as e:
         return JsonResponse(
-            {'error': f'Webhook processing failed: {str(e)}'},
+            {'error': 'Webhook processing failed'},
             status=500,
         )
 
@@ -318,30 +307,9 @@ def workshop_razorpay_webhook(request):
 
 
 def _handle_workshop_payment_captured(event_data):
-    """
-    payment.captured: the customer successfully paid.
-
-    Look up the booking by razorpay_order_id and mark it CONFIRMED.
-    The frontend verify-payment endpoint may have already done this — if
-    the booking is already CONFIRMED we are a no-op (idempotent).
-    """
-    payment_entity = event_data['payload']['payment']['entity']
-    razorpay_order_id = payment_entity['order_id']
-    razorpay_payment_id = payment_entity['id']
-
-    try:
-        booking = Booking.objects.select_related('workshop').get(
-            razorpay_order_id=razorpay_order_id,
-        )
-    except Booking.DoesNotExist:
-        return  # Not a workshop booking — ignore
-
-    if booking.payment_status == Booking.PaymentStatus.CONFIRMED:
-        return  # Already confirmed by frontend callback — idempotent
-
-    booking.razorpay_payment_id = razorpay_payment_id
-    booking.payment_status = Booking.PaymentStatus.CONFIRMED
-    booking.save(update_fields=['razorpay_payment_id', 'payment_status', 'updated_at'])
+    entity = event_data['payload']['payment']['entity']
+    if entity.get('order_id') and Booking.objects.filter(razorpay_order_id=entity['order_id']).exists():
+        settle(entity)
 
 
 def _handle_workshop_payment_failed(event_data):
@@ -353,6 +321,8 @@ def _handle_workshop_payment_failed(event_data):
     """
     payment_entity = event_data['payload']['payment']['entity']
     razorpay_order_id = payment_entity['order_id']
+    if not razorpay_order_id:
+        return
 
     try:
         booking = Booking.objects.select_related('workshop').get(
@@ -369,6 +339,8 @@ def _handle_workshop_payment_failed(event_data):
 
         if booking.workshop_id:
             workshop = Workshop.objects.select_for_update().get(pk=booking.workshop_id)
+            if booking.seats <= 0 or workshop.available_slots + booking.seats > workshop.total_slots:
+                return issue(razorpay_order_id, 'Invalid seat balance')
             workshop.available_slots += booking.seats
             workshop.save(update_fields=['available_slots'])
 

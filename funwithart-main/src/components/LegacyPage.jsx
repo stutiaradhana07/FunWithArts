@@ -156,6 +156,7 @@ function injectLegacyLinks(doc, source) {
 
 export default function LegacyPage({ source, title }) {
   const ref = useRef(null);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const clickHandlerRef = useRef(null);
@@ -170,9 +171,11 @@ export default function LegacyPage({ source, title }) {
         window.location.reload();
       }
     }
+    document.addEventListener('udaan:auth-change', verifyAccount);
     window.addEventListener('storage', verifyAccount);
     window.addEventListener('pageshow', verifyAccount);
     return () => {
+      document.removeEventListener('udaan:auth-change', verifyAccount);
       window.removeEventListener('storage', verifyAccount);
       window.removeEventListener('pageshow', verifyAccount);
     };
@@ -329,6 +332,7 @@ export default function LegacyPage({ source, title }) {
     };
 
     async function loadPage() {
+      setFailed(false);
       setLoading(true);
       clearManagedNodes();
       if (ref.current) {
@@ -336,10 +340,16 @@ export default function LegacyPage({ source, title }) {
       }
 
       const response = await fetch(`/${source}`);
+      if (!response.ok) throw new Error('Page unavailable');
       const html = await response.text();
       if (cancelled) return;
 
       const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (doc.getElementById('root') && !doc.body.innerText.trim()) throw new Error('Missing route asset');
+      doc.querySelectorAll('img').forEach((image, index) => {
+        image.decoding = 'async';
+        if (index > 2 && !image.hasAttribute('loading')) image.loading = 'lazy';
+      });
       document.title = doc.title || title || document.title;
 
       ensureLegacyFonts();
@@ -399,7 +409,6 @@ export default function LegacyPage({ source, title }) {
       }
 
       const bodyClone = doc.body.cloneNode(true);
-      bodyClone.querySelectorAll('script[src]').forEach((script) => script.remove());
       bodyClone.querySelectorAll('script').forEach((script) => script.remove());
 
       if (ref.current) {
@@ -431,6 +440,7 @@ export default function LegacyPage({ source, title }) {
 
     loadPage().catch(() => {
       if (!cancelled) {
+        setFailed(true);
         setLoading(false);
       }
     });
@@ -467,10 +477,15 @@ export default function LegacyPage({ source, title }) {
     };
   }, [source, title]);
 
-  // ── Render (loading screen removed) ──
+
   return (
     <div className="legacy-page-shell">
-      <div ref={ref} className="legacy-page-content" key={source} />
+      {loading && <span role="status" className="sr-only">Loading page…</span>}
+      {failed && <section role="alert" className="page-recovery">
+        <h1>We couldn’t load this page</h1><p>Check your connection and try again.</p>
+        <button onClick={() => window.location.reload()}>Try again</button>
+      </section>}
+      <div ref={ref} aria-busy={loading} className="legacy-page-content" key={source} />
     </div>
   );
 }

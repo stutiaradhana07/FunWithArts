@@ -528,6 +528,13 @@
             }
         }
 
+        function completeAttempt(id) {
+            const name = 'fwa_order_' + id;
+            const slot = sessionStorage.getItem(name);
+            if (slot) sessionStorage.removeItem(slot);
+            sessionStorage.removeItem(name);
+        }
+
         async function cleanupOrderedItems() {
             var unselectedIds = JSON.parse(localStorage.getItem('unselectedCartItemIds') || '[]');
             var orderedItemIds = cartItems.map(function(item) { return item.cartItemId; });
@@ -674,12 +681,12 @@
                 // 1. Create the order (status: PENDING for online, CONFIRMED for COD)
                 var order = await window.UdaanAPI.submitCheckoutOrder(form, cartItems, checkoutShippingFee);
 
-                if (paymentMethod === 'cod') {
-                    // COD: direct confirmation — no payment gateway needed
+                if (paymentMethod === 'cod' || order.status === 'confirmed') {
+                    // COD or a retry after the capture webhook already confirmed the order.
                     var confirmation = buildOrderConfirmationPayload(order, form, cartItems);
                     localStorage.setItem(ORDER_CONFIRMATION_KEY, JSON.stringify(confirmation));
                     showToast('Order #' + (confirmation.orderNumber || order.id) + ' confirmed!');
-                    await cleanupOrderedItems();
+                    await cleanupOrderedItems(); completeAttempt(order.id);
                     cartItems = [];
                     setTimeout(function () {
                         window.location.href = 'success.html';
@@ -710,7 +717,7 @@
                             var confirmation = buildOrderConfirmationPayload(order, form, cartItems);
                             localStorage.setItem(ORDER_CONFIRMATION_KEY, JSON.stringify(confirmation));
                             showToast('Order #' + (confirmation.orderNumber || order.id) + ' confirmed!');
-                            await cleanupOrderedItems();
+                            await cleanupOrderedItems(); completeAttempt(order.id);
                             cartItems = [];
                             setTimeout(function () {
                                 window.location.href = 'success.html';

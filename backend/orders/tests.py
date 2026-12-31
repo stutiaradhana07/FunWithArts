@@ -40,14 +40,64 @@ class OrderAPITests(TestCase):
             'items': [{'product_id': product_id, 'quantity': quantity}],
         }
 
+    def test_duplicate_checkout_and_conflicting_payload(self):
+        for method in ('cod', 'card'):
+            payload = dict(self._payload(self.product.pk, 1), checkout_key=method, payment_method=method)
+            def submit():
+                return self.client.post('/api/orders/', payload, content_type='application/json', **self.auth)
+            first = submit()
+            self.assertEqual(first.status_code, 201)
+            self.assertEqual(submit().json()['id'], first.json()['id'])
+            payload['shipping_city'] = 'Mumbai'
+            self.assertEqual(submit().status_code, 409)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 1)
+
+    def test_offline_release_preview_then_apply_twice(self):
+        from payments.models import Payment
+        from .models import Order
+        from django.utils import timezone
+        from datetime import timedelta
+        from io import StringIO
+        from unittest.mock import patch
+        import json
+        result = self.client.post('/api/orders/', self._payload(self.product.pk, 1),
+                                  content_type='application/json', **self.auth)
+        order = Order.objects.get(pk=result.json()['id'])
+        Payment.objects.create(order=order, amount=order.total_amount, razorpay_order_id='order_hold')
+        row = dict(kind='order', local_id=order.pk, order_id='order_hold', verified_unpaid=True)
+        def run(apply):
+            with patch('pathlib.Path.read_text', return_value=json.dumps([row])):
+                call_command('reconcile_payments', file='fixture', apply=apply, stdout=StringIO())
+            self.product.refresh_from_db()
+            return self.product.stock
+        self.assertEqual(run(True), 2)
+        Order.objects.update(created_at=timezone.now() - timedelta(hours=2))
+        self.assertEqual(run(False), 2)
+        row['verified_unpaid'] = False
+        self.assertEqual(run(True), 2)
+        row['verified_unpaid'] = True
+        self.assertEqual(run(True), 3)
+        self.assertEqual(run(True), 3)
+
+    def test_anonymous_checkout_never_reserves_inventory(self):
+        from .models import Order
+        for method in ('cod', 'card', 'upi'):
+            data = dict(self._payload(self.product.pk, 1), payment_method=method, user=self.user.pk)
+            self.assertEqual(self.client.post('/api/orders/', data, content_type='application/json').status_code, 401)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 3)
+        self.assertFalse(Order.objects.exists())
+
     def test_create_order_success(self):
         response = self.client.post(
             '/api/orders/',
             self._payload(self.product.id, 1),
-            content_type='application/json',
+            content_type='application/json', **self.auth,
         )
         self.assertEqual(response.status_code, 201)
         body = response.json()
+        self.assertNotIn('guest_payment_token', body)
         self.assertEqual(body['subtotal'], 8900.0)
         self.assertEqual(body['shipping_fee'], 99.0)
         self.assertEqual(body['total_amount'], 8999.0)
@@ -67,7 +117,7 @@ class OrderAPITests(TestCase):
         response = self.client.post(
             '/api/orders/',
             self._payload(99999, 1),
-            content_type='application/json',
+            content_type='application/json', **self.auth,
         )
         self.assertEqual(response.status_code, 400)
 
@@ -75,7 +125,7 @@ class OrderAPITests(TestCase):
         response = self.client.post(
             '/api/orders/',
             self._payload(self.product.id, 10),
-            content_type='application/json',
+            content_type='application/json', **self.auth,
         )
         self.assertEqual(response.status_code, 400)
 

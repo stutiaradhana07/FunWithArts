@@ -81,5 +81,9 @@ class DeliveryAPITests(TestCase):
             'payment_method': 'cod',
             'items': [{'product_id': self.product.id, 'quantity': 1}],
         }
+        from django.contrib.auth.models import User
+        from rest_framework.authtoken.models import Token
+        token = Token.objects.create(user=User.objects.create(username='delivery-buyer'))
+        self.client.defaults['HTTP_AUTHORIZATION'] = 'Token ' + token.key
         response = self.client.post('/api/orders/', payload, content_type='application/json')
         self.assertEqual(response.status_code, 400)

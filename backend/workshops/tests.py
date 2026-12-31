@@ -326,7 +326,9 @@ class WorkshopPaymentAPITests(TestCase):
             'currency': 'INR',
             'status': 'created',
         }
-        mock_razorpay.utility.verify_payment_signature.return_value = True
+        mock_razorpay.utility.verify_payment_signature.return_value = None
+        mock_razorpay.payment.fetch.return_value = dict(id='pay_tuition123', order_id='order_tuition123',
+            status='captured', captured=True, amount=450000, currency='INR')
         mock_client.return_value = mock_razorpay
 
         response = self.client.post(
@@ -410,14 +412,16 @@ class WorkshopPaymentAPITests(TestCase):
             workshop=self.workshop,
             seats=1,
             payment_status=Booking.PaymentStatus.PENDING,
-            razorpay_order_id='order_verify_test',
+            amount=100, razorpay_order_id='order_verify_test',
         )
         self.workshop.available_slots -= 1
         self.workshop.save()
 
         mock_razorpay = MagicMock()
         # Signature verification succeeds (returns no exception)
-        mock_razorpay.utility.verify_payment_signature.return_value = True
+        mock_razorpay.utility.verify_payment_signature.return_value = None
+        mock_razorpay.payment.fetch.return_value = dict(id='pay_test123', order_id='order_verify_test',
+            status='captured', captured=True, amount=10000, currency='INR')
         mock_client.return_value = mock_razorpay
 
         response = self.client.post(
@@ -501,6 +505,7 @@ class WorkshopWebhookTests(TestCase):
                     'entity': {
                         'id': payment_id,
                         'order_id': order_id,
+                        'amount': 20000, 'currency': 'INR', 'captured': True, 'status': 'captured',
                         'method': 'upi',
                     }
                 }
@@ -557,7 +562,7 @@ class WorkshopWebhookTests(TestCase):
             workshop=self.workshop,
             seats=2,
             payment_status=Booking.PaymentStatus.PENDING,
-            razorpay_order_id='order_captured_1',
+            amount=200, razorpay_order_id='order_captured_1',
         )
 
         payload_str = self._payload('payment.captured', 'order_captured_1', 'pay_abc123')

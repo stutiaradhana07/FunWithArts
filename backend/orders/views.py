@@ -1,3 +1,8 @@
+import hashlib
+import json
+from django.db import transaction
+from payments.models import CheckoutAttempt
+from payments.settlement import verify_capture
 from django.core import signing
 from django.core.cache import cache
 from django.core.mail import send_mail
@@ -27,21 +32,48 @@ ORDER_FILTER_FIELDS = ['status']
 ORDER_ORDERING_FIELDS = ['created_at', 'total_amount']
 
 
+def checkout_response(order, code):
+    data = OrderSerializer(order).data
+    response = Response(data, status=code)
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @api_view(['GET', 'POST'])
 def order_list_create(request):
     """
     GET  /api/orders/?status=shipped&ordering=-created_at&page=2
          Paginated (10/page), filterable by status, orderable by date/amount.
          Requires authentication — users only see their own orders.
-    POST /api/orders/ → Create a new order (guest or authenticated).
+    POST /api/orders/ → Create an order for the signed-in customer.
     """
     if request.method == 'POST':
-        serializer = OrderCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        user = request.user if request.user.is_authenticated else None
-        order = serializer.save(user=user)
-        output = OrderSerializer(order)
-        return Response(output.data, status=status.HTTP_201_CREATED)
+        if not request.user.is_authenticated:
+            return Response({'detail': 'Sign in before placing an order.'}, status=401)
+        user = request.user
+        data = request.data.copy()
+        key = request.headers.get('Idempotency-Key') or data.get('checkout_key')
+        data.pop('checkout_key', None)
+        with transaction.atomic():
+            attempt = None
+            if key:
+                if not isinstance(key, str) or len(key) > 128:
+                    return Response({'error': 'Invalid checkout key'}, status=400)
+                scope = f'{request.user.pk}:{key}'
+                fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+                attempt, created = CheckoutAttempt.objects.select_for_update().get_or_create(
+                    key=hashlib.sha256(scope.encode()).hexdigest(), defaults={'fingerprint': fingerprint})
+                if not created:
+                    if attempt.fingerprint != fingerprint or not attempt.order_id:
+                        return Response({'error': 'Checkout details changed'}, status=409)
+                    return checkout_response(attempt.order, 200)
+            serializer = OrderCreateSerializer(data=data)
+            serializer.is_valid(raise_exception=True)
+            order = serializer.save(user=user)
+            if attempt:
+                attempt.order = order
+                attempt.save(update_fields=['order'])
+        return checkout_response(order, 201)
 
     # GET — requires auth
     if not request.user.is_authenticated:
@@ -235,6 +267,7 @@ def _get_razorpay_client():
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def exchange_create_payment_order(request, pk):
     """
     POST /api/exchanges/<pk>/create-payment-order/
@@ -243,12 +276,12 @@ def exchange_create_payment_order(request, pk):
     """
     if request.user.is_staff:
         exchange = get_object_or_404(
-            ExchangeRequest.objects.select_related('order', 'order_item', 'alt_product'),
+            ExchangeRequest.objects.select_for_update(),
             pk=pk,
         )
     else:
         exchange = get_object_or_404(
-            ExchangeRequest.objects.select_related('order', 'order_item', 'alt_product'),
+            ExchangeRequest.objects.select_for_update(),
             pk=pk,
             user=request.user,
         )
@@ -265,11 +298,13 @@ def exchange_create_payment_order(request, pk):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    if exchange.status in ('rejected', 'cancelled') or exchange.payment_status != 'pending':
+        return Response({'error': 'Exchange is not payable'}, status=409)
     amount_paise = int(exchange.amount_to_pay * 100)
 
     try:
         client = _get_razorpay_client()
-        razorpay_order = client.order.create({
+        razorpay_order = {'id': exchange.razorpay_order_id} if exchange.razorpay_order_id else client.order.create({
             'amount': amount_paise,
             'currency': 'INR',
             'receipt': f'exchange_{exchange.id}',
@@ -295,7 +330,7 @@ def exchange_create_payment_order(request, pk):
         }, status=status.HTTP_201_CREATED)
     except Exception as e:
         return Response(
-            {'error': f'Failed to create payment order: {str(e)}'},
+            {'error': 'Payment service unavailable'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
@@ -323,6 +358,8 @@ def exchange_verify_payment(request, pk):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    if exchange.razorpay_order_id != razorpay_order_id:
+        return Response({'error': 'Exchange order mismatch'}, status=409)
     client = _get_razorpay_client()
     try:
         client.utility.verify_payment_signature({
@@ -336,10 +373,9 @@ def exchange_verify_payment(request, pk):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    exchange.razorpay_payment_id = razorpay_payment_id
-    exchange.razorpay_signature = razorpay_signature
-    exchange.payment_status = 'paid'
-    exchange.save(update_fields=['razorpay_payment_id', 'razorpay_signature', 'payment_status', 'updated_at'])
+    if not verify_capture(client, razorpay_order_id, razorpay_payment_id, razorpay_signature):
+        return Response({'error': 'Capture not confirmed'}, status=409)
+    exchange.refresh_from_db()
 
     return Response({
         'message': 'Exchange payment verified successfully.',

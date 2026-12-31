@@ -52,25 +52,6 @@ class Payment(models.Model):
     def __str__(self):
         return f'Payment for Order #{self.order.id} - {self.status}'
     
-    def mark_captured(self, razorpay_payment_id=None, razorpay_signature=None):
-        """Mark payment as captured and update order status"""
-        from django.utils import timezone
-        
-        self.status = self.PaymentStatus.CAPTURED
-        self.captured_at = timezone.now()
-        
-        if razorpay_payment_id:
-            self.razorpay_payment_id = razorpay_payment_id
-        if razorpay_signature:
-            self.razorpay_signature = razorpay_signature
-            
-        self.save()
-        
-        # Update order status
-        self.order.status = Order.OrderStatus.CONFIRMED
-        self.order.save()
-
-
 class Refund(models.Model):
     """Stores refund information for payments"""
     
@@ -83,6 +64,8 @@ class Refund(models.Model):
     razorpay_refund_id = models.CharField(max_length=100, unique=True, null=True, blank=True)
     
     amount = models.DecimalField(max_digits=10, decimal_places=2)
+    requested_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    request_key = models.CharField(max_length=100, unique=True, null=True)
     reason = models.TextField(blank=True)
     
     status = models.CharField(
@@ -99,3 +82,19 @@ class Refund(models.Model):
     
     def __str__(self):
         return f'Refund for Payment #{self.payment.id} - {self.status}'
+
+
+class CheckoutAttempt(models.Model):
+    key = models.CharField(max_length=64, unique=True)
+    fingerprint = models.CharField(max_length=64)
+    order = models.OneToOneField(Order, null=True, on_delete=models.PROTECT)
+
+
+class SettlementIssue(models.Model):
+    reference = models.CharField(max_length=255)
+    problem = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['reference', 'problem'], name='unique_settlement_issue')]

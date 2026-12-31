@@ -12,6 +12,7 @@ class EmailDeliveryTracking(models.Model):
         RETRY = 'retry', 'Retry Queued'
         DELIVERED = 'delivered', 'Delivered'
 
+    enquiry_key = models.UUIDField(null=True, unique=True, editable=False)
     recipient_email = models.EmailField(db_index=True)
     user = models.ForeignKey(
         User,

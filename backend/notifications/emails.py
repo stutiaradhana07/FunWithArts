@@ -147,7 +147,7 @@ def process_email_retry_queue():
                 continue
             retry.is_processed = True
             retry.save(update_fields=["is_processed"])
-            tracking = retry.tracking
+            tracking = EmailDeliveryTracking.objects.select_for_update().get(pk=retry.tracking_id)
             if tracking.should_retry():
                 _send_mail_thread(
                     tracking.subject, tracking.body_plain, tracking.body_html,

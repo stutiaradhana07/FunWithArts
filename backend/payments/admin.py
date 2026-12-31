@@ -2,6 +2,27 @@ from django.contrib import admin
 from .models import Payment, Refund
 
 
+from .models import SettlementIssue
+
+
+@admin.register(SettlementIssue)
+class IssueAdmin(admin.ModelAdmin):
+    list_display = ('reference', 'problem', 'created_at', 'resolved')
+    list_filter = ('resolved', 'problem')
+    readonly_fields = ('reference', 'problem', 'created_at')
+
+
+class LedgerAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
 class RefundInline(admin.TabularInline):
     model = Refund
     extra = 0
@@ -9,7 +30,7 @@ class RefundInline(admin.TabularInline):
 
 
 @admin.register(Payment)
-class PaymentAdmin(admin.ModelAdmin):
+class PaymentAdmin(LedgerAdmin):
     list_display = (
         'id', 
         'order', 
@@ -45,7 +66,7 @@ class PaymentAdmin(admin.ModelAdmin):
 
 
 @admin.register(Refund)
-class RefundAdmin(admin.ModelAdmin):
+class RefundAdmin(LedgerAdmin):
     list_display = (
         'id', 
         'payment', 

@@ -47,7 +47,7 @@
         .input-box input:focus, .input-box textarea:focus { border-color: var(--accent-color); background: #fff; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
 
         .submit-btn { width: 100%; padding: 25px; background: #111; color: #fff; border: none; border-radius: 50px; font-family: var(--art-font); text-transform: uppercase; letter-spacing: 2px; font-weight: bold; font-size: 1.1rem; margin-top: 20px; cursor: pointer; transition: 0.3s; }
-        .submit-btn:hover { background: var(--accent-color); transform: translateY(-3px); box-shadow: 0 10px 20px rgba(215, 168, 141, 0.4); }
+        .submit-btn:hover, .submit-btn:focus-visible { background: #70442e; transform: translateY(-3px); box-shadow: 0 10px 20px rgba(215, 168, 141, 0.4); }
 
         @media (max-width: 1000px) {
             .contact-container { flex-direction: column; gap: 50px; }
@@ -87,11 +87,11 @@
                 <div class="input-row">
                     <div class="input-box">
                         <label for="user_first_name">First Name</label>
-                        <input type="text" id="user_first_name" required>
+                        <input type="text" maxlength="80" id="user_first_name" required>
                     </div>
                     <div class="input-box">
                         <label for="user_last_name">Last Name</label>
-                        <input type="text" id="user_last_name" required>
+                        <input type="text" maxlength="80" id="user_last_name" required>
                     </div>
                 </div>
                 
@@ -102,11 +102,11 @@
                 
                 <div class="input-box">
                     <label for="user_message">Message</label>
-                    <textarea id="user_message" rows="5" required placeholder="How can we help you today?"></textarea>
+                    <textarea id="user_message" rows="5" maxlength="4000" required placeholder="How can we help you today?"></textarea>
                 </div>
                 
-                <button type="submit" class="submit-btn" id="submit-btn">Open email app &rarr;</button>
-                <p style="margin-top: 16px; line-height: 1.5;">Review your draft and press Send in your email app. If it does not open, copy your message and email the address above.</p>
+                <button type="submit" class="submit-btn" id="submit-btn">Send message &rarr;</button>
+                <p id="contact-result" role="status" aria-live="polite" style="margin-top:16px;line-height:1.5"></p>
             </form>
         </div>
 
@@ -115,12 +115,29 @@
     <script src="/api-config.js"></script>
     <script src="shared.js"></script>
     <script>
-        document.getElementById('contact-form').addEventListener('submit', function (event) {
+        document.getElementById('contact-form').addEventListener('submit', async function (event) {
             event.preventDefault();
-            const field = id => this.elements.namedItem('user_' + id).value.trim();
-            const body = [field('message'), '', field('first_name') + ' ' + field('last_name'), field('email')].join('\r\n');
-            const recipient = document.querySelector('.contact-info a[href^="mailto:"]').href;
-            window.location.href = recipient + '?subject=Fun%20With%20Art%20enquiry&body=' + encodeURIComponent(body);
+            const button = this.querySelector('button');
+            if (button.disabled) return;
+            const result = this.querySelector('#contact-result');
+            const fields = ['first_name', 'last_name', 'email', 'message'];
+            const data = Object.fromEntries(fields.map(k => [k, this.elements.namedItem('user_' + k).value.trim()]));
+            const snapshot = JSON.stringify(data);
+            if (snapshot !== this.lastMessage) this.messageKey = crypto.randomUUID();
+            this.lastMessage = snapshot;
+            button.disabled = true;
+            result.textContent = 'Submitting…';
+            try {
+                await window.UdaanAPI.request('/contact/', {method:'POST', body:JSON.stringify({...data,key:this.messageKey})});
+                window.gtag?.('event', 'generate_lead', {form_name:'studio_enquiry'});
+                result.textContent = 'Thank you. Your message is queued for the studio.';
+                if (fields.every(k => this.elements.namedItem('user_' + k).value.trim() === data[k])) this.reset();
+                this.lastMessage = null;
+            } catch (error) {
+                result.textContent = error.message + ' You can also email the studio directly.';
+            } finally {
+                button.disabled = false;
+            }
         });
 
         const lenis = new Lenis({ duration: 1.2, smooth: true });

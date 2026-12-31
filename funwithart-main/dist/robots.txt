@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://www.funwithartstudio.com/sitemap.xml
+Sitemap: https://www.funwithartstudio.com/catalog-sitemap.xml

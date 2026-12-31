@@ -1,14 +1,14 @@
+from django.db import transaction
+from .settlement import issue, verify_capture, settle, reconcile_refund
 import razorpay
 import json
 import hmac
 import hashlib
-from decimal import Decimal
+from django.core import signing
 from django.conf import settings
-from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from django.http import JsonResponse
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
@@ -17,12 +17,23 @@ from orders.models import Order
 from .models import Payment, Refund
 from .serializers import (
     PaymentCreateSerializer, 
-    RazorpayOrderSerializer,
     PaymentVerificationSerializer,
     PaymentSerializer,
     RefundCreateSerializer,
     RefundSerializer
 )
+
+
+def owns_order(request, order):
+    if order.user_id:
+        return order.user_id == request.user.pk
+    token = request.data.get('guest_payment_token')
+    if not isinstance(token, str):
+        return False
+    try:
+        return signing.loads(token, salt='checkout-payment', max_age=1800) == order.pk
+    except signing.BadSignature:
+        return False
 
 
 # Initialize Razorpay client
@@ -34,48 +45,38 @@ def get_razorpay_client():
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@transaction.atomic
 def create_payment_order(request):
     """
     Create a Razorpay order for given order (supports guest & authenticated users).
     POST /api/payments/create-order/
-    Guests: Include order_id from guest order.
-    Authenticated: Can pay for own orders or guest orders.
+    Guests must present the signed token returned when checkout started.
     """
     serializer = PaymentCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     
     order_id = serializer.validated_data['order_id']
     try:
-        order = Order.objects.get(id=order_id)
+        order = Order.objects.select_for_update().get(id=order_id)
     except Order.DoesNotExist:
         return Response(
             {'error': 'Order not found'},
             status=status.HTTP_404_NOT_FOUND
         )
     
-    # Verify order belongs to user or is guest order
-    if order.user and order.user != request.user:
-        return Response(
-            {'error': 'You can only create payment for your own orders'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-    
-    # Guest order: verify caller knows the contact email on the order
-    if order.user is None:
-        contact_email = request.data.get('contact_email', '')
-        if not contact_email or contact_email.strip().lower() != (order.contact_email or '').strip().lower():
-            return Response(
-                {'error': 'Email verification required for guest orders'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-    
+    if not owns_order(request, order):
+        return Response({'error': 'Access denied'}, status=403)
+    if order.status != 'pending' or order.payment_method == 'cod':
+        return Response({'error': 'Order is not payable'}, status=409)
     try:
-        # Check for an existing CREATED payment (retry safety)
-        existing = Payment.objects.filter(
-            order=order, status=Payment.PaymentStatus.CREATED
-        ).first()
-        if existing:
-            payment = existing
+        payment = Payment.objects.select_for_update().filter(order=order).first()
+        if payment:
+            if (payment.status not in ('created', 'failed', 'pending')
+                    or not payment.razorpay_order_id or payment.amount != order.total_amount
+                    or payment.currency != 'INR'):
+                return Response({'error': 'Payment requires review'}, status=409)
+            payment.status = 'created'
+            payment.save(update_fields=['status', 'updated_at'])
         else:
             # Create Razorpay order
             client = get_razorpay_client()
@@ -113,7 +114,7 @@ def create_payment_order(request):
         
     except Exception as e:
         return Response(
-            {'error': f'Failed to create payment order: {str(e)}'},
+            {'error': 'Payment service unavailable'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
@@ -136,6 +137,8 @@ def verify_payment(request):
         # Get payment record
         payment = Payment.objects.get(razorpay_order_id=razorpay_order_id)
         
+        if not owns_order(request, payment.order):
+            return Response({'error': 'Access denied'}, status=403)
         # Verify payment signature
         client = get_razorpay_client()
         params_dict = {
@@ -152,15 +155,9 @@ def verify_payment(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Fetch payment details to get payment method
-        payment_details = client.payment.fetch(razorpay_payment_id)
-        
-        # Update payment record
-        payment.razorpay_payment_id = razorpay_payment_id
-        payment.razorpay_signature = razorpay_signature
-        payment.payment_method = payment_details['method']
-        payment.mark_captured()
-        
+        if not verify_capture(client, razorpay_order_id, razorpay_payment_id, razorpay_signature):
+            return Response({'error': 'Capture not confirmed'}, status=409)
+        payment.refresh_from_db()
         return Response({
             'message': 'Payment verified successfully',
             'payment_id': payment.id,
@@ -175,7 +172,7 @@ def verify_payment(request):
         )
     except Exception as e:
         return Response(
-            {'error': f'Payment verification failed: {str(e)}'},
+            {'error': 'Payment service unavailable'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
@@ -206,68 +203,44 @@ def create_refund(request):
     Create a refund for a payment
     POST /api/payments/refund/
     """
+    if not request.user.is_staff or not request.user.has_perm('payments.add_refund'):
+        return Response({'error': 'Refund permission required'}, status=403)
+    key = request.headers.get('Idempotency-Key', '').strip()
+    if not key or len(key) > 100:
+        return Response({'error': 'Supply a unique Idempotency-Key'}, status=400)
     serializer = RefundCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    
-    payment_id = serializer.validated_data['payment_id']
-    amount = serializer.validated_data['amount']
-    reason = serializer.validated_data.get('reason', '')
-    
+    data = serializer.validated_data
+    amount = data['amount']
+    key = hashlib.sha256(f"{data['payment_id']}:{key}".encode()).hexdigest()
+    with transaction.atomic():
+        payment = Payment.objects.select_for_update().get(pk=data['payment_id'])
+        existing = Refund.objects.filter(request_key=key).first()
+        if existing:
+            if existing.payment_id != payment.pk or existing.amount != amount or existing.reason != data.get('reason', ''):
+                return Response({'error': 'Key already used'}, status=409)
+            return Response(RefundSerializer(existing).data)
+        reserved = sum(r.amount for r in payment.refunds.exclude(status='failed'))
+        if (payment.status != 'captured' or not payment.razorpay_payment_id
+                or amount <= 0 or reserved + amount > payment.amount):
+            return Response({'error': 'Invalid refundable balance'}, status=409)
+        refund = Refund.objects.create(payment=payment, amount=amount, request_key=key,
+                                       requested_by=request.user, reason=data.get('reason', ''))
+    # Commit the reservation before submission. A timeout may still mean acceptance.
     try:
-        payment = Payment.objects.get(id=payment_id)
-        
-        # Verify user owns this payment
-        if payment.order.user and payment.order.user != request.user:
-            return Response(
-                {'error': 'You can only refund your own payments'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-        
-        # Create refund record
-        refund = Refund.objects.create(
-            payment=payment,
-            amount=amount,
-            reason=reason
-        )
-        
-        try:
-            # Process refund with Razorpay
-            client = get_razorpay_client()
-            razorpay_refund = client.payment.refund(
-                payment.razorpay_payment_id,
-                {
-                    'amount': int(amount * 100),  # Convert to paise
-                    'notes': {
-                        'reason': reason
-                    }
-                }
-            )
-            
-            refund.razorpay_refund_id = razorpay_refund['id']
-            refund.status = Refund.RefundStatus.PROCESSED
-            refund.processed_at = timezone.now()
-            refund.save()
-            
-            return Response({
-                'message': 'Refund processed successfully',
-                'refund_id': refund.id,
-                'razorpay_refund_id': razorpay_refund['id'],
-                'amount': float(amount)
-            })
-            
-        except Exception as e:
-            refund.status = Refund.RefundStatus.FAILED
-            refund.save()
-            return Response(
-                {'error': f'Refund processing failed: {str(e)}'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-            
-    except Payment.DoesNotExist:
-        return Response(
-            {'error': 'Payment not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
+        result = get_razorpay_client().payment.refund(payment.razorpay_payment_id, {
+            'amount': int(amount * 100), 'notes': {'local_refund': str(refund.pk)}})
+        if not result.get('id'):
+            raise ValueError('Missing refund ID')
+        Refund.objects.filter(pk=refund.pk, razorpay_refund_id__isnull=True).update(
+            razorpay_refund_id=result['id'])
+        refund.refresh_from_db()
+        if refund.razorpay_refund_id != result['id']:
+            issue(f'refund:{refund.pk}', 'Conflicting submission identifier')
+    except Exception:
+        issue(f'refund:{refund.pk}', 'Submission uncertain. Check provider before retry')
+        refund.refresh_from_db()
+    return Response(RefundSerializer(refund).data, status=202)
 
 
 @csrf_exempt
@@ -300,66 +273,15 @@ def razorpay_webhook(request):
         event_data = json.loads(payload)
         event_type = event_data['event']
         
-        # Handle payment events
         if event_type == 'payment.captured':
-            handle_payment_captured(event_data)
+            settle(event_data['payload']['payment']['entity'])
         elif event_type == 'payment.failed':
-            handle_payment_failed(event_data)
-        elif event_type == 'refund.processed':
-            handle_refund_processed(event_data)
-        
+            entity = event_data['payload']['payment']['entity']
+            if entity.get('order_id'):
+                Payment.objects.filter(razorpay_order_id=entity['order_id'],
+                                       status__in=['pending', 'created']).update(status='failed')
+        elif event_type in ('refund.processed', 'refund.failed'):
+            reconcile_refund(event_data['payload']['refund']['entity'])
         return JsonResponse({'status': 'success'})
-        
-    except Exception as e:
-        return JsonResponse(
-            {'error': f'Webhook processing failed: {str(e)}'},
-            status=500
-        )
-
-
-def handle_payment_captured(event_data):
-    """Handle payment.captured webhook event"""
-    payment_entity = event_data['payload']['payment']['entity']
-    razorpay_order_id = payment_entity['order_id']
-    razorpay_payment_id = payment_entity['id']
-    
-    try:
-        payment = Payment.objects.get(razorpay_order_id=razorpay_order_id)
-        payment.razorpay_payment_id = razorpay_payment_id
-        payment.payment_method = payment_entity['method']
-        payment.mark_captured()
-    except Payment.DoesNotExist:
-        pass  # Payment record not found, ignore
-
-
-def handle_payment_failed(event_data):
-    """Handle payment.failed webhook event"""
-    payment_entity = event_data['payload']['payment']['entity']
-    razorpay_order_id = payment_entity['order_id']
-    
-    try:
-        payment = Payment.objects.get(razorpay_order_id=razorpay_order_id)
-        payment.status = Payment.PaymentStatus.FAILED
-        payment.save()
-        
-        # Update order status to cancelled
-        payment.order.status = Order.OrderStatus.CANCELLED
-        payment.order.save()
-    except Payment.DoesNotExist:
-        pass  # Payment record not found, ignore
-
-
-def handle_refund_processed(event_data):
-    """Handle refund.processed webhook event"""
-    refund_entity = event_data['payload']['refund']['entity']
-    razorpay_payment_id = refund_entity['payment_id']
-    razorpay_refund_id = refund_entity['id']
-    
-    try:
-        payment = Payment.objects.get(razorpay_payment_id=razorpay_payment_id)
-        refund = Refund.objects.get(payment=payment, razorpay_refund_id=razorpay_refund_id)
-        refund.status = Refund.RefundStatus.PROCESSED
-        refund.processed_at = timezone.now()
-        refund.save()
-    except (Payment.DoesNotExist, Refund.DoesNotExist):
-        pass  # Records not found, ignore
+    except (KeyError, ValueError, TypeError):
+        return JsonResponse({'error': 'Invalid event'}, status=400)

@@ -75,7 +75,9 @@
   }
 
   function formatApiError(payload, status) {
-    if (!payload) return `Request failed (${status})`;
+    if (status === 429) return 'Too many requests. Please wait before trying again.';
+    if (status >= 500) return 'The studio service is temporarily unavailable. Please try again shortly.';
+    if (!payload) return 'We could not complete your request. Please try again.';
     if (typeof payload === 'string') return payload;
     if (payload.error) return payload.error;
     if (payload.detail) return payload.detail;
@@ -126,14 +128,26 @@
       }
     }
 
-    const response = await fetch(`${apiBase}${finalPath}`, {
+    const owner = getAuth()?.token;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    let response;
+    try {
+      response = await fetch(`${apiBase}${finalPath}`, {
+      ...finalOptions,
+      signal: finalOptions.signal || controller.signal,
       headers: {
         'Content-Type': 'application/json',
         ...getAuthHeaders(),
         ...(finalOptions.headers || {}),
       },
-      ...finalOptions,
-    });
+      });
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('Request timed out. Check your order history before retrying a purchase.');
+      throw new Error('Connection lost. Check your internet connection and try again.');
+    } finally {
+      clearTimeout(timeout);
+    }
 
     let payload = null;
     try {
@@ -142,6 +156,11 @@
       payload = null;
     }
 
+    if (owner !== getAuth()?.token) throw new Error('Account changed. Reload this page.');
+    if (response.status === 401 && owner && !path.startsWith('/auth/login')) {
+      setAuth(null);
+      throw new Error('Your session expired. Sign in to continue.');
+    }
     if (!response.ok) {
       throw new Error(formatApiError(payload, response.status));
     }
@@ -372,10 +391,22 @@
       showAuthModal("To place your order and secure these handcrafted ceramics, please sign in or create an artisan account.");
       throw new Error("Authentication required");
     }
-    return request('/orders/', {
+    // Retain the same key after a timeout or a dismissed payment dialog.
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).join('.');
+    const slot = 'fwa_checkout_' + digest;
+    const key = sessionStorage.getItem(slot) || crypto.randomUUID();
+    sessionStorage.setItem(slot, key);
+    const order = await request('/orders/', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, checkout_key: key }),
     });
+    if (order.status === 'cancelled') {
+      sessionStorage.removeItem(slot);
+      throw new Error('This reservation expired. Please check stock and try again.');
+    }
+    sessionStorage.setItem('fwa_order_' + order.id, slot);
+    return order;
   }
 
   const cartNoticeKey = 'fwa_cart_adjustments';
@@ -1501,7 +1532,8 @@ window.addEventListener('load', updateNavLinks);
   }
 
   function showFirstOrderFreebieModal() {
-    if (recoveringPassword()) return;
+    if (!['/', '/collection', '/about'].includes(location.pathname) ||
+        document.getElementById('fwa-welcome-gift-modal')) return;
     if (sessionStorage.getItem(cartNoticeKey) || sessionStorage.getItem('fwa_welcome_freebie_seen')) return;
 
     // Create the overlay container
@@ -1707,7 +1739,22 @@ window.addEventListener('load', updateNavLinks);
     // Prevent background scrolling/bouncing on mobile devices
     document.body.style.overflow = 'hidden';
 
+    const previousFocus = document.activeElement;
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', title.id);
+    closeBtn.setAttribute('aria-label', 'Close welcome offer');
+    closeBtn.focus({preventScroll:true});
+    overlay.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closeModal();
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        (document.activeElement === closeBtn ? btn : closeBtn).focus();
+      }
+    });
+
     function closeModal() {
+      if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
       // Mark as seen so they won't see it again during the session
       sessionStorage.setItem('fwa_welcome_freebie_seen', 'true');
       

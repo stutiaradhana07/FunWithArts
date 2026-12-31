@@ -18,7 +18,7 @@ class CombinedStockTests(TestCase):
         destination = self.client.get('/api/delivery-check/?pincode=110001').json()
         self.assertEqual(quote['shipping_fee'], destination['shipping_fee'])
         with self.captureOnCommitCallbacks(execute=True):
-            result = self.client.post('/api/orders/', data, content_type='application/json')
+            result = self.client.post('/api/orders/', data, content_type='application/json', **self.auth)
         self.assertEqual(result.status_code, 201)
         self.assertEqual(result.json()['shipping_fee'], quote['shipping_fee'])
         self.product.refresh_from_db()
@@ -56,7 +56,7 @@ class CombinedStockTests(TestCase):
         self.assertIn(f'#{order.pk}', mail.outbox[-1].subject)
 
     def test_cancel_once_and_rollback(self):
-        response = self.client.post('/api/orders/', self._payload(self.product.pk, 2), content_type='application/json')
+        response = self.client.post('/api/orders/', self._payload(self.product.pk, 2), content_type='application/json', **self.auth)
         order = Order.objects.get(pk=response.json()['id'])
         order.status = 'cancelled'
         with patch('products.models.Product.objects.filter', side_effect=RuntimeError('failed')):
@@ -86,7 +86,7 @@ class CombinedStockTests(TestCase):
             data = self._payload(self.product.pk, 1)
             data['quoted_shipping'] = shipping
             data['items'][0]['quoted_price'] = price
-            result = self.client.post('/api/orders/', data, content_type='application/json')
+            result = self.client.post('/api/orders/', data, content_type='application/json', **self.auth)
             self.assertEqual(result.status_code, 400)
             self.assertFalse(Order.objects.exists())
             self.product.refresh_from_db()
@@ -98,7 +98,7 @@ class CombinedStockTests(TestCase):
         for option in ('individual', 'set'):
             payload = self._payload(self.product.pk, 2)
             payload['items'].append(dict(payload['items'][0], purchase_option=option))
-            response = self.client.post('/api/orders/', payload, content_type='application/json')
+            response = self.client.post('/api/orders/', payload, content_type='application/json', **self.auth)
             self.assertEqual(response.status_code, 400)
             self.product.refresh_from_db()
             self.assertEqual(self.product.stock, 3)

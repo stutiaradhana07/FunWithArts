@@ -24,3 +24,12 @@ class AddressTests(APITestCase):
         self.assertEqual(self.client.patch(path, {'pincode': 'x'}).status_code, 400)
         self.assertEqual(self.client.delete(path).status_code, 204)
         self.assertTrue(self.client.get(self.url).data[0]['is_default'])
+
+    def test_revoked_token_cannot_read_or_order(self):
+        from rest_framework.authtoken.models import Token
+        token = Token.objects.create(user=User.objects.create(username='expired'))
+        self.client.credentials(HTTP_AUTHORIZATION='Token ' + token.key)
+        self.assertIn('no-store', self.client.get(self.url)['Cache-Control'])
+        token.delete()
+        self.assertIn(self.client.get(self.url).status_code, (401, 403))
+        self.assertIn(self.client.post('/api/orders/', {}, format='json').status_code, (401, 403))
