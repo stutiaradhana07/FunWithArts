@@ -378,6 +378,68 @@
     });
   }
 
+  const cartNoticeKey = 'fwa_cart_adjustments';
+
+  function showCartNotice(rows) {
+    if (document.getElementById('fwa-cart-update')) return;
+    const card = document.createElement('aside');
+    card.id = 'fwa-cart-update';
+    card.setAttribute('aria-label', 'Cart update');
+    card.innerHTML = `
+      <style>
+        #fwa-cart-update {
+          position:fixed; z-index:100000; right:clamp(12px,3vw,36px);
+          bottom:calc(16px + env(safe-area-inset-bottom)); width:min(398px,calc(100vw - 24px));
+          max-height:60dvh; overflow:auto; box-sizing:border-box; padding:22px;
+          background:#fffaf4; color:#31241f; border:1px solid #e6d5c6; border-radius:20px;
+          box-shadow:0 12px 40px #40221726; font:15px/1.5 Lato,Arial,sans-serif; text-align:left;
+        }
+        #fwa-cart-update .studio {color:#924627;font:700 11px/1.4 Syne,Arial,sans-serif;letter-spacing:2px}
+        #fwa-cart-update strong {display:block;font:italic 700 24px/1.22 "Playfair Display",Georgia,serif;margin:10px 0}
+        #fwa-cart-update button {position:absolute;right:6px;top:6px;width:44px;height:44px;
+          border:0;background:transparent;color:#583e31;cursor:pointer;font:24px Arial}
+        #fwa-cart-update ul {list-style:none;margin:6px 0 0;padding:0;overflow-wrap:anywhere}
+        #fwa-cart-update li {margin:4px 0;font-weight:700}
+        #fwa-cart-update .actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:16px}
+        #fwa-cart-update a {flex:auto;text-align:center;font:700 14px/1.25 Lato,Arial,sans-serif;
+          padding:14px 8px;border-radius:28px;color:#783719;text-decoration:underline;text-underline-offset:3px}
+        #fwa-cart-update a:first-child {background:#934927;color:white;text-decoration:none}
+        #fwa-cart-update :focus-visible {outline:2px solid #36251d;outline-offset:2px}
+      </style>
+      <div class="studio">FUN WITH ART</div>
+      <button type="button" aria-label="Dismiss cart update">×</button>
+      <div role="status" aria-atomic="true"></div>
+      <div class="actions"><a href="/cart">Review Cart</a><a href="/collection">Continue Shopping</a></div>`;
+    const dismiss = () => card.remove();
+    card.querySelector('button').onclick = dismiss;
+    card.addEventListener('keydown', e => { if (e.key === 'Escape') dismiss(); });
+    document.body.appendChild(card);
+    const message = card.querySelector('[role="status"]');
+    message.innerHTML = '<strong>Your cart has been updated</strong>We removed these items because of limited availability:<ul></ul>';
+    const list = message.querySelector('ul');
+    for (const row of rows) {
+      const item = document.createElement('li');
+      item.textContent = row.removed + ' × ' + row.product + (row.option === 'set' ? ' (set)' : ' (individual)');
+      list.appendChild(item);
+    }
+    document.addEventListener('udaan:auth-change', dismiss, { once:true });
+    window.addEventListener('storage', e => { if (!e.key || e.key === STORAGE_KEYS.auth) dismiss(); });
+    window.addEventListener('pagehide', dismiss, { once:true });
+  }
+
+  function restoreCartNotice() {
+    try {
+      const raw = sessionStorage.getItem(cartNoticeKey);
+      if (!raw) return false;
+      sessionStorage.removeItem(cartNoticeKey);
+      const notice = JSON.parse(raw);
+      if (!isLoggedIn() || notice.owner !== getAuth()?.user?.id || recoveringPassword() ||
+          Date.now() - notice.time > 120000 || !Array.isArray(notice.rows) || !notice.rows.length) return false;
+      showCartNotice(notice.rows);
+      return true;
+    } catch { return false; }
+  }
+
   async function syncGuestCartAndWishlist() {
     try {
       await syncGuestWishlistToServer();
@@ -389,8 +451,15 @@
       try {
         const merged = await mergeGuestCart(sessionId);
         if (merged.adjustments?.length) {
-          const changes = merged.adjustments.map(row => row.product + ' (' + row.option + '): ' + row.removed + ' removed');
-          window.alert('Stock changed. Please review your cart.\n' + changes.join('\n'));
+          document.getElementById('fwa-welcome-gift-close')?.click();
+          try {
+            sessionStorage.setItem(cartNoticeKey, JSON.stringify({
+              owner: getAuth()?.user?.id, time: Date.now(), rows: merged.adjustments,
+            }));
+          } catch {
+            // Storage restrictions must not interrupt a completed merge.
+            showCartNotice(merged.adjustments);
+          }
         }
         localStorage.removeItem('udaan_guest_session_id');
       } catch (err) {
@@ -1433,7 +1502,7 @@ window.addEventListener('load', updateNavLinks);
 
   function showFirstOrderFreebieModal() {
     if (recoveringPassword()) return;
-    if (sessionStorage.getItem('fwa_welcome_freebie_seen')) return;
+    if (sessionStorage.getItem(cartNoticeKey) || sessionStorage.getItem('fwa_welcome_freebie_seen')) return;
 
     // Create the overlay container
     const overlay = document.createElement('div');
@@ -1666,6 +1735,7 @@ window.addEventListener('load', updateNavLinks);
     wireMobileNavigation();
     updateBadges();
 
+    if (restoreCartNotice()) return;
     // Trigger the beautiful welcome gift modal if not seen in session
     setTimeout(() => {
       showFirstOrderFreebieModal();
