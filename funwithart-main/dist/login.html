@@ -320,6 +320,7 @@
         }
 
         function redirectAfterAuth() {
+            if (!/^\/login(?:\.html)?\/*$/i.test(window.location.pathname)) return;
             const params = new URLSearchParams(window.location.search);
             const next = params.get('next') || '/account';
             window.location.href = next;

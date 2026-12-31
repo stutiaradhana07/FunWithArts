@@ -1262,7 +1262,12 @@ window.addEventListener('load', updateNavLinks);
    * Overridden by login.html with a page-specific handler that manipulates
    * form buttons and shows inline errors.
    */
+  function recoveringPassword() {
+    return /^\/(?:forgot|reset)-password(?:\.html)?\/*$/i.test(window.location.pathname);
+  }
+
   window.handleGoogleCredentialResponse = async function (response) {
+    if (recoveringPassword()) return;
     const idToken = response.credential;
     if (!idToken) {
       console.error('Google sign-in did not return a credential.');
@@ -1275,7 +1280,7 @@ window.addEventListener('load', updateNavLinks);
         window.showToast('Signed in with Google!');
       }
       // Redirect to account after a short delay
-      setTimeout(() => { window.location.href = '/account'; }, 800);
+      setTimeout(() => { if (!recoveringPassword()) window.location.href = '/account'; }, 800);
     } catch (error) {
       console.error('Google sign-in failed:', error);
       if (typeof window.showToast === 'function') {
@@ -1290,6 +1295,7 @@ window.addEventListener('load', updateNavLinks);
    * pages that include the #googleSignInDiv container.
    */
   window.onGoogleLibraryLoad = function () {
+    if (recoveringPassword()) return;
     const clientIdMeta = document.querySelector('meta[name="google-signin-client_id"]');
     const clientId = (clientIdMeta && clientIdMeta.content) || 'YOUR_GOOGLE_CLIENT_ID';
 
@@ -1300,7 +1306,7 @@ window.addEventListener('load', updateNavLinks);
     if (!window.fwaGoogleInitialized) {
       sdk.initialize({
         client_id: clientId,
-        callback: response => window.handleGoogleCredentialResponse(response),
+        callback: response => { if (!recoveringPassword()) window.handleGoogleCredentialResponse(response); },
         auto_select: false,
         context: 'signin',
       });
@@ -1426,6 +1432,7 @@ window.addEventListener('load', updateNavLinks);
   }
 
   function showFirstOrderFreebieModal() {
+    if (recoveringPassword()) return;
     if (sessionStorage.getItem('fwa_welcome_freebie_seen')) return;
 
     // Create the overlay container
