@@ -39,10 +39,9 @@ class PasswordResetSerializer(serializers.Serializer):
         return value.lower().strip()
 
 
-class PasswordResetConfirmSerializer(serializers.Serializer):
+class ResetLinkSerializer(serializers.Serializer):
     uidb64 = serializers.CharField()
     token = serializers.CharField()
-    new_password = serializers.CharField(min_length=8, write_only=True)
 
     _token_generator = PasswordResetTokenGenerator()
 
@@ -64,6 +63,10 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
         attrs['user'] = user
         return attrs
+
+
+class PasswordResetConfirmSerializer(ResetLinkSerializer):
+    new_password = serializers.CharField(min_length=8, write_only=True)
 
     def save(self):
         user = self.validated_data['user']

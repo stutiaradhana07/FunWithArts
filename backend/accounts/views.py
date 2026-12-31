@@ -19,6 +19,7 @@ from .serializers import (
     GoogleLoginSerializer,
     LoginSerializer,
     PasswordResetConfirmSerializer,
+    ResetLinkSerializer,
     PasswordResetSerializer,
     RegisterSerializer,
 )
@@ -152,6 +153,13 @@ def password_reset(request):
             ),
         }
     )
+
+
+@api_view(['POST'])
+@transaction.atomic
+def password_reset_check(request):
+    serializer = ResetLinkSerializer(data=request.data)
+    return Response({'valid': serializer.is_valid()}, headers={'Cache-Control': 'no-store'})
 
 
 @api_view(['POST'])
