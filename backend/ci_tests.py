@@ -8,7 +8,11 @@ from django.core.management import execute_from_command_line
 if os.environ.get('DATABASE_URL') != 'postgresql://postgres:fixture@127.0.0.1:5432/postgres':
     raise SystemExit('Expected the CI database')
 os.environ['DJANGO_SETTINGS_MODULE'] = 'backend.settings'
-os.environ['DJANGO_TEST'] = '1'
+# DJANGO_TEST selects SQLite in settings. The URL guard above restricts this
+# runner to the ephemeral workflow database instead.
+os.environ.pop('DJANGO_TEST', None)
+if settings.DATABASES['default']['ENGINE'] != 'django.db.backends.postgresql':
+    raise SystemExit('PostgreSQL is required for the concurrency suite')
 
 
 def blocked(*args, **kwargs):
